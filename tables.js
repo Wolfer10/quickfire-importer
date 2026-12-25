@@ -14,7 +14,7 @@ function menu(){
  for(const [name,n] of counts){
    if((!n&&!$('#empty').checked&&!q)||!name.includes(q))continue
    const button=document.createElement('button'),total=document.createElement('b')
-   total.textContent=n.toLocaleString()
+   total.textContent=n==null?'':n.toLocaleString()
    button.append(name,total)
    button.setAttribute('aria-pressed',name===selected)
    button.onclick=()=>openTable(name)
@@ -78,7 +78,7 @@ async function openTable(name){
 read().then(data=>{
  counts=data.counts.sort((a,b)=>Number(!a[1])-Number(!b[1]))
  names=new Map(data.names.map(([id,hu,en])=>[id,hu===en?hu:hu+' / '+en]))
- $('#info').textContent=(data.live?'Live rows · Sidebar counts saved ':'Read-only snapshot · ')+data.date+' · '+counts.filter(r=>r[1]).length+' populated tables out of '+counts.length
+ $('#info').textContent=data.live?'Live Supabase · '+counts.length+' tables · Read only':'Read-only snapshot · '+data.date+' · '+counts.filter(r=>r[1]).length+' populated tables out of '+counts.length
  $('#empty').checked=data.live
  $('#filter').oninput=$('#empty').onchange=menu
  $('#search').oninput=()=>{page=0;render()}

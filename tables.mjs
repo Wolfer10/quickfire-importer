@@ -1,14 +1,15 @@
+import schema from './schema.mjs'
 import {readFile} from 'node:fs/promises'
 import {dashboard} from './dashboard.mjs'
 let snapshot
 export async function tableView(table,env=process.env,request=fetch){
- snapshot??=JSON.parse(await readFile(new URL('tables-snapshot.json',import.meta.url),'utf8'))
- const {tables,date}=snapshot
  const key=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY
+ if(!key)snapshot??=JSON.parse(await readFile(new URL('tables-snapshot.json',import.meta.url),'utf8'))
+ const {tables,date}=key?{tables:Object.fromEntries(Object.entries(schema).map(([name,columns])=>[name,{columns}]))}:snapshot
  if(table===undefined){
    const names=key?(await dashboard(env,request)).rows.map(([id,hu,en])=>[id,hu,en]):
      tables.quiz_item.rows.map(row=>[row[0],row[3],row[4]])
-   return {date,live:!!key,names,counts:Object.entries(tables).map(([name,t])=>[name,t.rows.length])}
+   return {date,live:!!key,names,counts:Object.entries(tables).map(([name,t])=>[name,t.rows?.length??null])}
  }
  if(typeof table!=='string'||!Object.hasOwn(tables,table))throw Error('Unknown quiz table')
  if(!key)return tables[table]

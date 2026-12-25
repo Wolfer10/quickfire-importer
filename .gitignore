@@ -7,3 +7,6 @@ coverage/
 *.log
 .vercel/
 .playwright-mcp/
+
+_site/
+_backend/
