@@ -1,3 +1,4 @@
+import {answerFile} from './quiz-paths.mjs'
 import {tableView} from './tables.mjs'
 import {dashboard} from './dashboard.mjs'
 import {actors} from './actors.mjs'
@@ -7,7 +8,7 @@ import {createServer} from 'node:http'
 import {readFile,writeFile,rename,unlink} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-const bank=new URL('../quiz-categories/Movies/Movie Titles and Release Years/answers.csv',import.meta.url)
+const bank=answerFile('Movies','Movie Titles and Release Years')
 const host='127.0.0.1:4317'
 const token=process.env.TMDB_READ_TOKEN
 export async function search(q,request=fetch){

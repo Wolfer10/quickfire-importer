@@ -1,5 +1,6 @@
+import {answerFile} from './quiz-paths.mjs'
 import {readFile} from 'node:fs/promises'
-export const countries=new URL('../quiz-categories/Geography/Countries and Territories/answers.csv',import.meta.url)
+export const countries=answerFile('Geography','Countries and Territories')
 const base='https://api.restcountries.com/countries/v5'
 const hungarian=new Intl.DisplayNames('hu',{type:'region',fallback:'none'})
 export function indexCountries(csv){
