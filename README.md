@@ -46,3 +46,5 @@ The site is readable by anyone who can reach Pages. Only the API has password pr
 7. Verify the dashboard, table browser and provider searches. The password stays in page memory, so each new page asks again. CSV writes and local snapshots are available only in the local app. Hosted tables use schema.mjs, a list of allowed table and column names with no records. Live queries may hit Vercel response-size or execution limits on large tables.
 
 Local build check: set API_ORIGIN to a valid HTTPS vercel.app origin and run node hosting/build.mjs in a clean checkout. Only _site is for Pages. Never publish the repository root or the local snapshots. Do not add data or secrets to _site or _backend.
+
+Deploy Quickfire runs tests and checks both build outputs on pull requests and pushes to main. The configuration job on main reports missing settings by name in the run summary. Manual runs offer Deploy or Test only. Deploy requires the settings above. Pull requests and Test only runs never deploy.

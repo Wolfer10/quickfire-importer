@@ -1,12 +1,23 @@
 name: Deploy Quickfire
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Run mode
+        type: choice
+        required: true
+        default: Deploy
+        options:
+          - Deploy
+          - Test only
   push:
     branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: quickfire-production
+  group: quickfire-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   test:
@@ -22,9 +33,54 @@ jobs:
       - run: node hosting/build.mjs
         env:
           API_ORIGIN: https://quickfire-test.vercel.app
-  deploy-api:
+      - run: node hosting/check.mjs
+  configuration:
     needs: test
-    if: github.ref == 'refs/heads/main' && vars.API_ORIGIN != ''
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.mode != 'Test only'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Check deployment settings without printing keys
+        id: check
+        env:
+          API_ORIGIN: ${{ vars.API_ORIGIN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+          RESTCOUNTRIES_API_KEY: ${{ secrets.RESTCOUNTRIES_API_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          echo '## Deployment configuration' >> "$GITHUB_STEP_SUMMARY"
+          ready=true
+          for name in API_ORIGIN VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID DASHBOARD_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::warning::Missing $name"
+              echo "- Missing required setting: $name" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+            fi
+          done
+          if [[ -n "$DASHBOARD_PASSWORD" && ${#DASHBOARD_PASSWORD} -lt 20 ]]; then
+            echo "::error::Dashboard password must be at least 20 characters"
+            exit 1
+          fi
+          for name in TMDB_READ_TOKEN RESTCOUNTRIES_API_KEY SUPABASE_SECRET_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "- Optional integration unavailable: $name" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          echo "Ready to deploy: $ready" >> "$GITHUB_STEP_SUMMARY"
+          echo '[Set secrets and variables](https://github.com/Wolfer10/quickfire-importer/settings/secrets/actions)' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ready" != true && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "::error::Complete the required settings before deploying"
+            exit 1
+          fi
+  deploy-api:
+    needs: configuration
+    if: needs.configuration.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +139,7 @@ jobs:
       - run: node hosting/build.mjs
         env:
           API_ORIGIN: ${{ vars.API_ORIGIN }}
+      - run: node hosting/check.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
