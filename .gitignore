@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+*-snapshot.json
+node_modules/
+coverage/
+*.log
+.vercel/
+.playwright-mcp/

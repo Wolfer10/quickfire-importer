@@ -1,0 +1,104 @@
+import {tableView} from './tables.mjs'
+import {dashboard} from './dashboard.mjs'
+import {actors} from './actors.mjs'
+import {runQuery} from './wikidata.mjs'
+import {countries,indexCountries,lookupCountries,countryFields} from './countries.mjs'
+import {createServer} from 'node:http'
+import {readFile,writeFile,rename,unlink} from 'node:fs/promises'
+import {randomUUID} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+const bank=new URL('../quiz-categories/Movies/Movie Titles and Release Years/answers.csv',import.meta.url)
+const host='127.0.0.1:4317'
+const token=process.env.TMDB_READ_TOKEN
+export async function search(q,request=fetch){
+  async function lookup(language){
+    const params=new URLSearchParams({query:q,language,include_adult:'false'})
+    const r=await request('https://api.themoviedb.org/3/search/movie?'+params,{
+      headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)})
+    if(!r.ok) throw Error('TMDB returned '+r.status+'. Check your token or retry later.')
+    return (await r.json()).results
+  }
+  const [en,hu]=await Promise.all(['en-US','hu-HU'].map(lookup))
+  return en.filter(x=>!x.adult && Number.isSafeInteger(x.id)).map(x=>({
+    id:x.id,en:x.title,hu:hu.find(y=>y.id===x.id)?.title||'',
+    year:x.release_date?.slice(0,4)||''}))
+}
+const clean=s=>String(s??'').trim().replace(/[\r\n]+/g,' ')
+const norm=s=>clean(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+export function merge(csv,rows,country=false){
+  const codes=country?indexCountries(csv):new Map()
+  const ids=new Set(),titles=new Set()
+  for(const line of csv.split(/\r?\n/)){
+    const fields=Array.from(line.matchAll(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g),m=>m[1].replace(/^"|"$/g,'').replaceAll('""','"'))
+    ids.add(fields[0])
+    fields.slice(1,3).forEach(t=>titles.add(norm(t)))
+  }
+  const added=[]
+  for(const row of rows){
+    const {id}=row,hu=clean(row.hu),en=clean(row.en)
+    if((!country&&(!Number.isSafeInteger(id)||id<1))||!hu||!en||[hu,en].some(t=>/^[=+@-]/.test(t))) throw Error('Check both names and the record ID.')
+    const key=(country?'RC-':'TMDB-')+id
+    if(country&&(codes.has(id)||codes.has(row.iso3)))continue
+    if(country){codes.set(id,true);codes.set(row.iso3,true)}
+    if(ids.has(key)||titles.has(norm(hu))||titles.has(norm(en))) continue
+    ids.add(key)
+    titles.add(norm(hu))
+    titles.add(norm(en))
+    const year=/^\d{4}$/.test(row.year)?row.year:''
+    added.push((country?countryFields(row,hu,en):[key,hu,en,'','','','https://www.themoviedb.org/movie/'+id,'human_review','TMDB '+year])
+      .map(s=>'"'+s.replaceAll('"','""')+'"').join(','))
+  }
+  return {count:added.length,data:csv.trimEnd()+'\n'+added.join('\n')+'\n'}
+}
+let busy=false
+async function save(rows,country){
+  const target=country?countries:bank
+  if(busy) throw Error('Import already running.')
+  busy=true
+  const tmp=fileURLToPath(target)+'.'+randomUUID()
+  try{
+    const csv=await readFile(target,'utf8')
+    const {count,data}=merge(csv,rows,country)
+    if(count){
+      await writeFile(tmp,data,{flag:'wx'})
+      if(await readFile(target,'utf8')!==csv) throw Error('File changed. Retry import.')
+      await rename(tmp,target)
+    }
+    return {count}
+  }finally{busy=false;await unlink(tmp).catch(()=>{})}
+}
+export const server=createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+  try{
+    if(req.headers.host!==host) throw Error('Invalid host')
+    if(req.method==='GET' && ['/','/ui.js','/query.mjs','/builder.mjs','/sources.mjs','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(req.url)){
+      const html=req.url==='/'||req.url.endsWith('.html')
+      res.setHeader('Content-Type',html?'text/html; charset=utf-8':'text/javascript; charset=utf-8')
+      return res.end(await readFile(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)))
+    }
+    res.setHeader('Content-Type','application/json')
+    if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json') throw Error('Invalid request')
+    let body=''
+    req.setEncoding('utf8')
+    for await(const part of req){body+=part;if(body.length>64000)throw Error('Request too large')}
+    if(req.url==='/database')return res.end(JSON.stringify(await dashboard()))
+    const input=JSON.parse(body)
+    if(req.url==='/tables')return res.end(JSON.stringify(await tableView(input.table)))
+    if(input.source==='wikidata'){
+      if(req.url!=='/search')throw Error('Wikidata is preview only.')
+      if(input.category)return res.end(JSON.stringify(await actors(input.category)))
+      return res.end(JSON.stringify(await runQuery(input.q)))
+    }
+    if(req.url==='/search'&&clean(input.q)){
+      if(input.source==='countries')return res.end(JSON.stringify(await lookupCountries(clean(input.q))))
+      if(!token) throw Error('Set TMDB_READ_TOKEN in importer/.env and restart the importer.')
+      return res.end(JSON.stringify(await search(clean(input.q))))
+    }
+    if(req.url==='/import'&&Array.isArray(input.rows)&&input.rows.length<=20)
+      return res.end(JSON.stringify(await save(input.rows,input.source==='countries')))
+    throw Error('Invalid request')
+  }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}
+})
+if(process.argv[1]===fileURLToPath(import.meta.url)) server.listen(4317,'127.0.0.1',()=>console.log('http://'+host))
+

@@ -1,0 +1,1 @@
+{"name":"quiz-importer","private":true,"scripts":{"start":"node --env-file-if-exists=.env server.mjs","test":"node --test"}}
