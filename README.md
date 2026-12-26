@@ -48,3 +48,7 @@ The site is readable by anyone who can reach Pages. Only the API has password pr
 Local build check: set API_ORIGIN to a valid HTTPS vercel.app origin and run node hosting/build.mjs in a clean checkout. Only _site is for Pages. Never publish the repository root or the local snapshots. Do not add data or secrets to _site or _backend.
 
 Deploy Quickfire runs tests and checks both build outputs on pull requests and pushes to main. The configuration job on main reports missing settings by name in the run summary. Manual runs offer Deploy or Test only. Deploy requires the settings above. Pull requests and Test only runs never deploy.
+
+### Environment settings
+
+Use Settings → Environments → github-pages for the Vercel credentials, dashboard password and provider secrets. Set API_ORIGIN as an environment variable or repository variable. Only the public HTTPS API origin enters the Pages bundle. The github-pages job publishes the validated artifact without receiving backend secrets.

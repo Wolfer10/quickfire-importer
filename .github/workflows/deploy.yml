@@ -35,6 +35,7 @@ jobs:
           API_ORIGIN: https://quickfire-test.vercel.app
       - run: node hosting/check.mjs
   configuration:
+    environment: "github-pages"
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.mode != 'Test only'
     runs-on: ubuntu-latest
@@ -68,17 +69,19 @@ jobs:
           fi
           for name in TMDB_READ_TOKEN RESTCOUNTRIES_API_KEY SUPABASE_SECRET_KEY; do
             if [[ -z "${!name}" ]]; then
+              echo "::notice::Missing optional setting $name"
               echo "- Optional integration unavailable: $name" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           echo "Ready to deploy: $ready" >> "$GITHUB_STEP_SUMMARY"
-          echo '[Set secrets and variables](https://github.com/Wolfer10/quickfire-importer/settings/secrets/actions)' >> "$GITHUB_STEP_SUMMARY"
+          echo '[Configure environment settings](https://github.com/Wolfer10/quickfire-importer/settings/environments)' >> "$GITHUB_STEP_SUMMARY"
           if [[ "$ready" != true && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "::error::Complete the required settings before deploying"
             exit 1
           fi
   deploy-api:
+    environment: "github-pages"
     needs: configuration
     if: needs.configuration.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -119,6 +122,10 @@ jobs:
         run: |
           status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: https://wolfer10.github.io' -H 'Content-Type: application/json' --data '{}' "$API_ORIGIN/api")
           test "$status" = 401
+      - run: node hosting/check.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
   pages:
     needs: deploy-api
     runs-on: ubuntu-latest
@@ -130,18 +137,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: node hosting/build.mjs
-        env:
-          API_ORIGIN: ${{ vars.API_ORIGIN }}
-      - run: node hosting/check.mjs
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
       - uses: actions/deploy-pages@v4
         id: deploy
