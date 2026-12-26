@@ -30,3 +30,67 @@ window.tableVersion=(renew=false)=>{
   return version
  }catch{return undefined}
 }
+
+// Keep large reads in memory and smaller ones across same-tab navigation.
+window.createTableReader=load=>{
+ const entries=new Map(),pending=new Map()
+ const prefix='quickfire-rows:'
+ let bytes=0
+ function remember(key,raw){
+  const limit=16*1024*1024
+  if(raw.length>limit)return
+  while(entries.size>=32||bytes+raw.length>limit){
+   const oldest=entries.keys().next().value
+   bytes-=entries.get(oldest).length
+   entries.delete(oldest)
+  }
+  entries.set(key,raw)
+  bytes+=raw.length
+ }
+ return async(table,version)=>{
+  const admin=window.tableAdmin?await window.tableAdmin():'local'
+  if(!version||!admin)return load(table,version)
+  const scope=prefix+JSON.stringify([admin,version])+':'
+  const key=scope+JSON.stringify(table??null)
+  let raw=entries.get(key)
+  if(raw){
+   bytes-=raw.length
+   entries.delete(key)
+  }
+  try{
+   raw??=sessionStorage.getItem(key)
+   if(raw){
+    const data=JSON.parse(raw)
+    const age=Date.now()-data.cache.time
+    if(age>=0&&age<60000){
+     remember(key,raw)
+     data.cache.hit=true
+     return data
+    }
+    sessionStorage.removeItem(key)
+   }
+  }catch{}
+  if(pending.has(key))return {...await pending.get(key)}
+  const task=load(table,version).then(data=>{
+   if(data.cache&&!window.signingOut&&window.tableVersion()===version){
+    const raw=JSON.stringify(data)
+    remember(key,raw)
+    try{
+     // Leave space for auth, receipts and import state.
+     let size=raw.length
+     for(const id of Object.keys(sessionStorage)){
+      if(!id.startsWith(prefix))continue
+      const value=sessionStorage.getItem(id)
+      if(!id.startsWith(scope)||
+         Date.now()-JSON.parse(value).cache.time>=60000)sessionStorage.removeItem(id)
+      else size+=value.length
+     }
+     if(size<=1500000)sessionStorage.setItem(key,raw)
+    }catch{}
+   }
+   return data
+  }).finally(()=>pending.delete(key))
+  pending.set(key,task)
+  return {...await task}
+ }
+}

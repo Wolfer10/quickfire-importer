@@ -108,12 +108,13 @@ const paginate=makePager(index=>{
  if(grid.getBoundingClientRect().top<0)grid.scrollIntoView({block:'start'})
 })
 let cacheVersion
-async function read(table){
+const readTable=window.createTableReader(async(table,cacheVersion)=>{
  const res=await fetch('/tables',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({table,cacheVersion})})
  const data=await res.json().catch(()=>{throw Error('The server did not return table data.')})
  if(!res.ok)throw Error(data.error||'Unable to load table data.')
  return data
-}
+})
+function read(table){return readTable(table,cacheVersion)}
 function menu(){
  const box=$('aside')
  const q=norm($('#filter').value.trim()).replaceAll(' ','_')
@@ -352,7 +353,7 @@ async function refresh(renew=false){
  try{
   const data=await read()
   if(id!==requestID)return
-  counts=data.counts.sort(([a],[b])=>a.localeCompare(b))
+  counts=data.counts.map(pair=>[...pair]).sort(([a],[b])=>a.localeCompare(b))
   names=new Map(data.names.map(([id,hu,en])=>[id,[...new Set([hu,en].filter(Boolean))].join(' / ')]))
   if(receipt){
    const keys=new Set(receipt.keys)

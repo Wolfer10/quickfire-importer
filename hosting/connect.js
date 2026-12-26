@@ -39,6 +39,8 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  const out=document.createElement('button')
  out.textContent='Sign out'
  out.onclick=async()=>{
+   window.signingOut=true
+   for(const key of Object.keys(sessionStorage))if(key.startsWith('quickfire-rows:'))sessionStorage.removeItem(key)
    sessionStorage.removeItem('quickfire-receipt')
    sessionStorage.removeItem('quickfire-last-table')
    await authClient.auth.signOut({scope:'local'})
@@ -53,8 +55,14 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
    document.querySelectorAll('#workflow,main,form,section,nav,#builder,.tools,.layout,#stats,#info,#status,header select').forEach(el=>el.hidden=true)
    return
  }
- resolve()
+ resolve(data.user.id)
 }))
+window.tableAdmin=async()=>{
+ const id=await ready
+ const {data:{session}}=await authClient.auth.getSession()
+ if(!session||session.user.id!==id)throw Error('Sign in again to continue.')
+ return id
+}
 window.callImporter=async(route,options)=>{
  await ready
  const {data:{session}}=await authClient.auth.getSession()
