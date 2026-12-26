@@ -65,3 +65,14 @@ export function describePlan(entity,catalog,mappings){
  }
  return {additions,destinations}
 }
+
+export function suggestUnique(field,values,entity,source,catalog,used){
+  const proposed=suggest(field,values,entity,source,catalog)
+  if(used.has(proposed.name)){
+   const year=field.match(/(?:19|20)\d{2}/)?.[0]
+   if(year&&proposed.mode==='column')proposed.name=proposed.name.slice(0,35)+'_'+year
+   if(used.has(proposed.name))proposed.mode='ignore'
+  }
+  if(proposed.mode!=='ignore')used.add(proposed.name)
+  return proposed
+}

@@ -101,3 +101,31 @@ test('table verification returns the stable key and rejects incomplete live read
  assert.deepEqual((await tableView(undefined,env,request)).names,[[12,'Pécs','Pécs','WP-Q714']])
  await assert.rejects(tableView('city',env,request),/incomplete/)
 })
+
+test('agent key permits search and review only, without Google auth',async t=>{
+ const old=process.env.QUICKFIRE_AGENT_KEY
+ t.after(()=>{if(old===undefined)delete process.env.QUICKFIRE_AGENT_KEY
+  else process.env.QUICKFIRE_AGENT_KEY=old})
+ process.env.PAGES_ORIGIN='https://wolfer10.github.io'
+ const key='a'.repeat(64)
+ process.env.QUICKFIRE_AGENT_KEY=key
+ const {client}=await import('./scripts/quickfire.mjs')
+ t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(new URL(url).hostname,'en.wikipedia.org')
+  return Response.json({query:{search:[]}})
+ })
+ const request=async(url,{headers,body})=>{
+  const res={code:200,setHeader(){},status(code){this.code=code;return this},json(value){return Response.json(value,{status:this.code})}}
+  return handler({method:'POST',headers:{origin:headers.Origin,authorization:headers.Authorization},body:JSON.parse(body)},res)
+ }
+ const api=client({QUICKFIRE_AGENT_KEY:key},request)
+ assert.deepEqual(await api.post('/search',{source:'wikipedia',term:'Budapest'}),{matches:[]})
+ for(const route of ['/revert','/history','/database','/tables','/import'])
+  await assert.rejects(api.post(route,{}),/limited/)
+ const denied=await request('',{headers:{Origin:process.env.PAGES_ORIGIN,Authorization:'Quickfire '+key},body:JSON.stringify({route:'/confirm',input:{}})})
+ assert.equal(denied.status,403)
+ process.env.QUICKFIRE_AGENT_KEY='b'.repeat(64)
+ await assert.rejects(api.post('/catalog',{}),/Invalid agent/)
+ delete process.env.QUICKFIRE_AGENT_KEY
+ await assert.rejects(api.post('/catalog',{}),/Invalid agent/)
+})

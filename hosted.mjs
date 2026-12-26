@@ -1,3 +1,4 @@
+import {createHash,timingSafeEqual} from 'node:crypto'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia,WikipediaInputError} from './wikipedia.mjs'
 import {search} from './movies.mjs'
@@ -21,18 +22,28 @@ export default async function handler(req,res){
  if(req.method!=='POST')return fail(405,'POST required')
  let administrator
  const auth=req.headers.authorization||''
- if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')
- try{
-   const result=await fetch('https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/user',{
-     headers:{apikey:'sb_publishable_6FRN_Gm0KmZBM_myI7RUCA_dAKA16oC',Authorization:auth},redirect:'error',signal:AbortSignal.timeout(10000)})
-   if(!result.ok)return fail(401,'Invalid session.')
-   const user=await result.json()
-   administrator=user.id
-   const email=user.email?.toLowerCase()
-   if(!user.email_confirmed_at||user.app_metadata?.quickfire_role!=='admin'||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
-     return fail(403,'This account needs the Quickfire admin role in Supabase.')
- }catch{return fail(503,'Cannot verify session.')}
  const {route,input}=req.body||{}
+ if(auth.startsWith('Quickfire ')){
+   const key=process.env.QUICKFIRE_AGENT_KEY
+   const digest=value=>createHash('sha256').update(value).digest()
+   if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
+     return fail(401,'Invalid agent credentials.')
+   if(!['/search','/preview','/catalog','/plan'].includes(route))
+     return fail(403,'Agent access is limited to search and review.')
+   administrator='agent:quickfire'
+ }else{
+   if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')
+   try{
+     const result=await fetch('https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/user',{
+       headers:{apikey:'sb_publishable_6FRN_Gm0KmZBM_myI7RUCA_dAKA16oC',Authorization:auth},redirect:'error',signal:AbortSignal.timeout(10000)})
+     if(!result.ok)return fail(401,'Invalid session.')
+     const user=await result.json()
+     administrator=user.id
+     const email=user.email?.toLowerCase()
+     if(!user.email_confirmed_at||user.app_metadata?.quickfire_role!=='admin'||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
+       return fail(403,'This account needs the Quickfire admin role in Supabase.')
+   }catch{return fail(503,'Cannot verify session.')}
+ }
  try{
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
    if(route==='/database'||route==='/tables'){

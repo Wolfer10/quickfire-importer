@@ -1,0 +1,154 @@
+import {readFile} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+import {createHash} from 'node:crypto'
+import {listGroups} from '../sources.mjs'
+import {suggestUnique,describePlan} from '../mapping.mjs'
+
+const local='http://127.0.0.1:4317'
+export function client(env=process.env,request=fetch){
+ const agent=env.QUICKFIRE_AGENT_KEY
+ const hosted=env.QUICKFIRE_API_ORIGIN||(agent?'https://quickfire-importer-api.vercel.app':undefined)
+ const origin=hosted?new URL(hosted).origin:local
+ const headers={'Content-Type':'application/json',Origin:hosted?'https://wolfer10.github.io':local}
+ if(hosted){
+  if(!origin.startsWith('https://')||origin!==hosted.replace(/\/$/,'')||(!agent&&!env.QUICKFIRE_ACCESS_TOKEN))
+   throw Error('Set QUICKFIRE_API_ORIGIN to an HTTPS origin and provide an agent key or admin session token.')
+  headers.Authorization=agent?'Quickfire '+agent:'Bearer '+env.QUICKFIRE_ACCESS_TOKEN
+ }
+ async function post(route,input){
+  if(agent&&route==='/confirm')throw Error('An administrator must review and confirm the import.')
+  const body=JSON.stringify(hosted?{route,input}:input)
+  const response=await request(origin+(hosted?'/api':route),{
+   method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(120000)
+  })
+  const data=await response.json().catch(()=>{throw Error(route+' returned HTTP '+response.status+' without JSON.')})
+  if(!response.ok)throw Error(route+' · '+(data.error||response.status))
+  return data
+ }
+ return {origin,post,agent:!!agent}
+}
+
+async function resolveTitles(post,q,fields){
+ const titles=[...fields.keys()]
+ if(!titles.length||titles.length>10000)throw Error('Choose between 1 and 10,000 article titles.')
+ const rows=[]
+ for(let i=0;i<titles.length;i+=50){
+  const batch=titles.slice(i,i+50)
+  const page=await post('/search',{source:'wikipedia',q,titles:batch})
+  const pending=new Set(batch)
+  for(const row of page.rows){
+   const key=row.original||row.title
+   if(!pending.delete(key))throw Error('Unexpected Wikipedia title '+key)
+   rows.push({...row,fields:fields.get(key)})
+  }
+  if(pending.size)throw Error('Missing or merged Wikipedia titles. Check '+[...pending].join(', '))
+ }
+ return rows
+}
+
+async function articles(post,config){
+ const {source='wikipedia',q,term,language,mode='subject',groups,articleColumn}=config
+ if(source==='wikidata'){
+  const result=await post('/search',{source,q})
+  if(!articleColumn)return result
+  const index=result.columns.indexOf(articleColumn)
+  if(index<0||result.truncated)throw Error('Check articleColumn and limit the query to 500 rows.')
+  const fields=new Map()
+  let page
+  for(const values of result.rows){
+   const url=new URL(values[index])
+   if(!/^https:\/\/[a-z][a-z0-9-]*\.wikipedia\.org\/wiki\/.+/.test(url.href)||url.search||url.hash||page&&url.origin!==page.origin)
+    throw Error('Select Wikipedia article URLs from one language.')
+   page=url
+   const title=decodeURIComponent(url.pathname.slice(6)).replaceAll('_',' ')
+   if(fields.has(title))throw Error('Return one row per Wikipedia article. Repeated title: '+title)
+   const record=Object.fromEntries(result.columns.map((k,i)=>[k,values[i]]))
+   delete record[articleColumn]
+   fields.set(title,record)
+  }
+  return {rows:page?await resolveTitles(post,page.href,fields):[]}
+ }
+ if(source!=='wikipedia')throw Error('Use wikipedia or wikidata.')
+ if(term!==undefined)return post('/search',{source,term,language})
+ if(mode==='list'){
+  const {JSDOM}=await import('jsdom').catch(()=>{throw Error('For list mode run npm install --no-save jsdom@26.1.0')})
+  const scan=await post('/search',{source,q,scan:true})
+  const available=listGroups(scan,new JSDOM('').window.document)
+  if(!groups)return {groups:available.map(({label,titles,suggested},i)=>({number:i+1,label,suggested,count:titles.length,sample:titles.slice(0,5)}))}
+  const fields=new Map()
+  for(const number of groups){
+   const group=available[number-1]
+   if(!group)throw Error('Unknown group '+number)
+   for(const title of group.titles)fields.set(title,{...fields.get(title),...group.fields?.get(title)})
+  }
+  return {rows:await resolveTitles(post,q,fields)}
+ }
+ if(!['subject','links'].includes(mode))throw Error('Use subject, links or list mode.')
+ const rows=[],seen=new Set()
+ let cursor
+ do{
+  const page=await post('/search',{source,q,links:mode==='links',cursor})
+  rows.push(...page.rows)
+  cursor=page.next
+  if(seen.has(cursor)||rows.length>10000)throw Error('Incomplete Wikipedia search. Narrow the selection.')
+  seen.add(cursor)
+ }while(cursor)
+ return {rows}
+}
+
+export async function run(api,action,config,approval){
+ if(!['search','review','confirm'].includes(action))throw Error('Use search, review or confirm.')
+ const {post,origin}=api
+ const result=await articles(post,config)
+ if(action==='search')return result
+ if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups or a Wikidata articleColumn first.')
+ const source='wikipedia'
+ const rows=result.rows.map(row=>({...row,fields:{...row.fields,wikidata_id:row.id.startsWith('Q')?row.id:null}}))
+ const {types,revision,duplicates,fresh}=await post('/preview',{source,rows})
+ const missingTranslations=fresh.filter(i=>!rows[i].hu||!rows[i].en)
+ const report={origin,rows,duplicates,fresh,missingTranslations,types}
+ if(!fresh.length||!config.entity){
+  if(action==='confirm')throw Error('No new rows or missing entity.')
+  return report
+ }
+ const type=types.find(t=>t.type_key===config.entity)
+ if(!type)throw Error('Unknown entity. Choose from '+types.map(t=>t.type_key).join(', '))
+ const {catalog,tracking}=await post('/catalog',{source})
+ if(config.ids!==undefined&&!Array.isArray(config.ids))throw Error('Use an array of article IDs.')
+ const ids=new Set(config.ids)
+ const selected=config.ids===undefined?fresh:fresh.filter(i=>ids.has(rows[i].id))
+ if(config.ids!==undefined&&(!selected.length||selected.length!==config.ids.length||ids.size!==selected.length))
+  throw Error('Select unique, fresh article IDs from the preview.')
+ const used=new Set()
+ const fields=[...new Set(selected.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
+ const suggestions=[]
+ for(const field of fields){
+  const values=selected.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
+  if(values.length&&catalog)suggestions.push({field,...suggestUnique(field,values,config.entity,source,catalog,used)})
+ }
+ const mappings=config.mappings===undefined?suggestions.filter(m=>m.mode!=='ignore'):config.mappings
+ if(!Array.isArray(mappings)||mappings.some(m=>!fields.includes(m.field))||mappings.length&&!catalog)
+  throw Error('Check mappings against the selected fields and installed catalog.')
+ const payload={source,rows,revision,selected,type:String(type.id),mappings}
+ const plan=mappings.length?await post('/plan',payload):{statements:[]}
+ if(mappings.length&&!plan.token)throw Error('Backend did not return a plan approval token.')
+ const changes=catalog?describePlan(config.entity,catalog,mappings).additions:[]
+ const reviewCode=createHash('sha256').update(JSON.stringify([origin,payload,plan,tracking,changes])).digest('hex')
+ if(action==='review')return {...report,entity:config.entity,tracking,selected,suggestions,mappings,changes,
+  statements:plan.statements,samples:plan.samples,reviewCode:tracking&&!api.agent?reviewCode:undefined}
+ if(!tracking||approval!==reviewCode)throw Error('Tracking unavailable or review changed. Review again before confirming.')
+ return post('/confirm',{...payload,approval:plan.token})
+}
+
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ try{
+  const [action,file,code]=process.argv.slice(2)
+  if(!file)throw Error('Usage: node scripts/quickfire.mjs search|review|confirm config.json [reviewCode]')
+  const config=JSON.parse(await readFile(file,'utf8'))
+  console.log(JSON.stringify(await run(client(),action,config,code),null,2))
+ }catch(error){
+  console.error(error.message,error.cause?.message||'')
+  if(process.argv[2]==='confirm')console.error('Check import history before retrying.')
+  process.exitCode=1
+ }
+}

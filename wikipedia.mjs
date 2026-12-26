@@ -15,8 +15,11 @@ function parsePage(value){
  return {lang:match[1],origin:'https://'+match[1]+'.wikipedia.org',title}
 }
 
-export async function wikipedia({q,links,cursor,scan,titles},request=fetch){
- const {lang,origin,title}=parsePage(q)
+export async function wikipedia({q,links,cursor,scan,titles,term,language='en'},request=fetch){
+ if(term!==undefined&&(typeof term!=='string'||!term.trim()||term.length>160||
+    typeof language!=='string'||!/^[a-z][a-z0-9-]{0,20}$/.test(language)))
+  throw new WikipediaInputError('Enter a search term and Wikipedia language code.')
+ const {lang,origin,title}=term===undefined?parsePage(q):{origin:'https://'+language+'.wikipedia.org'}
  const signal=AbortSignal.timeout(25000)
  async function query(params){
   const url=origin+'/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:2,...params})
@@ -25,6 +28,10 @@ export async function wikipedia({q,links,cursor,scan,titles},request=fetch){
   const data=await response.json()
   if(data.error)throw Error(data.error.info)
   return data
+ }
+ if(term!==undefined){
+  const data=await query({list:'search',srsearch:term.trim(),srnamespace:0,srlimit:20,srprop:''})
+  return {matches:data.query.search.map(({title})=>({title,url:origin+'/wiki/'+encodeURIComponent(title.replaceAll(' ','_'))}))}
  }
  const props={prop:'pageprops',ppprop:'wikibase_item'}
  if(scan){

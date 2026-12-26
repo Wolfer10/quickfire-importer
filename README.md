@@ -30,6 +30,35 @@ Label filters can require both languages or find missing Hungarian translations.
 
 Queries are sent to the public Wikidata Query Service. Avoid private information. Results are preview only, up to 500 displayed rows. No CSV or database writes. Historical records and incomplete statements may appear.
 
+## Command-line search and review
+
+Run these commands from this directory with the local server running in another terminal (`npm start`). Search needs access to Wikipedia or Wikidata. For local database reviews, configure the Supabase key on the server only.
+
+```sh
+node scripts/quickfire.mjs search scripts/search-example.json
+node scripts/quickfire.mjs search scripts/query-example.json
+node scripts/quickfire.mjs review scripts/query-example.json
+```
+
+For agent access, set the same random `QUICKFIRE_AGENT_KEY` (at least 32 characters) in Vercel production and the CLI runtime secret store. Redeploy after setting or rotating it. The CLI uses https://quickfire-importer-api.vercel.app by default when this key is present. Only override `QUICKFIRE_API_ORIGIN` with a trusted deployment, since it receives the key. Agents can search, preview, inspect the catalog and plan changes. They cannot confirm imports. An administrator must rerun review with their own session before confirming. Unset the agent key to use local mode or an admin session.
+
+For administrator access to the hosted backend, set `QUICKFIRE_API_ORIGIN` to the trusted HTTPS deployment origin and `QUICKFIRE_ACCESS_TOKEN` to a current Quickfire administrator access token in the client process environment. Keep tokens out of files, arguments and chat. Deploy the updated backend before using keyword search there. The CLI uses the same authenticated API as the hosted frontend.
+
+### Choose a search
+
+- For keyword discovery, use `{"term":"Budapest","language":"en"}`. Pick an article URL from the matches and replace the config with `{"q":"https://en.wikipedia.org/wiki/Budapest","entity":"city"}`. Keyword results alone cannot be imported.
+- For category members, use the category URL as `q`. For an article and its linked pages, add `"mode":"links"`.
+- For lists and tables, install the optional parser with `npm install --no-save jsdom@26.1.0`. Set `"mode":"list"` and run search to see numbered groups. Add e.g. `"groups":[1]` and search again to resolve titles and extract fields. Missing or merged titles stop the run.
+- For Wikidata, set `"source":"wikidata"` and put a public SPARQL SELECT query in `q`. Without `articleColumn`, search displays raw results only. For review, follow [the example](scripts/query-example.json) and select one unique Wikipedia article URL per row, all in one language. Limit the query to 500 rows and use ORDER BY for stable reviews. The client resolves those URLs through Wikipedia search and treats the other variables as candidate fields. Import history records Wikipedia as the source. Keep the query for provenance.
+
+### Review before writing
+
+Search and review never call `/confirm`. Without `entity`, review lists the available entity keys and duplicate matches. Row indices in `fresh`, `duplicates`, `missingTranslations` and `selected` start at zero. Check names, especially when one language falls back to another. All fresh rows are selected by default. To narrow that set, add `"ids":["Q1781"]` using IDs returned by the preview.
+
+With an entity, check the suggested field names, units, types, sample values, schema changes and SQL. The default uses the frontend suggestions. An explicit `mappings` array replaces those suggestions in full. An empty array imports only base fields. Review again after any changes. The example mapping illustrates a population field. Verify that it matches your table and the intended census date before saving.
+
+Only after approving the report, run `node scripts/quickfire.mjs confirm CONFIG.json REVIEW_CODE` with that file and its exact `reviewCode`. Confirmation repeats the search and review. A changed selection, plan or backend origin requires a fresh review. The CLI requires import history tracking and never retries a write. If the response is lost, check history before trying again.
+
 ## Answer bank dashboard
 
 Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored quiz-snapshot.json when no key is configured. Keep that file private. To refresh directly from the connected quiz project, set SUPABASE_SECRET_KEY in importer/.env and restart. SUPABASE_SERVICE_ROLE_KEY is also supported. Never put keys in browser code. The local dashboard shows quiz names, IDs, verification, types and aliases. The history page can access import records and perform confirmed deletions. Use it on a trusted computer only. Reload retrieves current rows when live mode is enabled. Live reads do not replace the snapshot.

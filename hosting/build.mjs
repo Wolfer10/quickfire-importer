@@ -8,10 +8,10 @@ for(const file of ['import.html','app.css','shell.js','history.html','history.js
    .replace('<header>',`<meta name="api-origin" content="${origin.origin}"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" integrity="sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6" crossorigin="anonymous"></script><script src="./connect.js"></script><header>`)
  else content=content.replaceAll('await fetch(','await window.callImporter(')
  if(file.endsWith('.html'))content=content.replace('src="./shell.js"','src="./shell.js?v=3"')
- if(file==='import.html')content=content.replace('src="./ui.js"','src="./ui.js?v=8"')
+ if(file==='import.html')content=content.replace('src="./ui.js"','src="./ui.js?v=9"')
  if(file==='tables.html')content=content.replace('src="./tables.js"','src="./tables.js?v=5"')
  if(file==='history.html')content=content.replace('src="./history.js"','src="./history.js?v=2"')
- if(file==='ui.js')content=content.replace("'./mapping.mjs'","'./mapping.mjs?v=5'")
+ if(file==='ui.js')content=content.replace("'./mapping.mjs'","'./mapping.mjs?v=6'").replace("'./sources.mjs'","'./sources.mjs?v=2'")
  await writeFile('_site/'+file,content)
 }
 await copyFile('_site/tables.html','_site/index.html')
