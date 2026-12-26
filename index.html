@@ -26,6 +26,18 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 #columns details{margin:14px 0 4px}#columns summary{font-size:14px}
 #columns details>div{max-height:18rem;overflow:auto}
 #previewList{width:100%}
+#changes{background:#edf1ff;color:#253672;border-radius:12px;padding:14px;overflow-wrap:anywhere;margin:12px 0}
+#changes ol{margin:8px 0 0;padding-left:24px}
+#entries{border:1px solid #dfe4ec;border-radius:12px;max-height:55vh}
+#entries table{border-collapse:separate;border-spacing:0;font-size:14px}
+#entries :is(th,td){min-width:145px;max-width:290px;padding:10px;text-align:left}
+#entries th{z-index:2}#entries small{display:block;color:#35458f;font-weight:500}
+#entries tbody tr:nth-child(even){background:#f6f8fc}
+#entries tr>:first-child{position:sticky;left:0;box-shadow:1px 0 #dce1ed;min-width:138px;max-width:175px}
+#entries td:first-child{background:white;z-index:1}#entries th:first-child{z-index:3}
+#entries label{display:flex;align-items:center;gap:6px;cursor:pointer}
+#entries input{flex:none;margin:0}#entries td:has(input:not(:checked))~td{color:#697383}
+#review .bar{flex-wrap:wrap}#review select{max-width:100%}
 </style>
 <header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select></header>
 <h1>Import movie titles</h1>
@@ -41,15 +53,17 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 <details id="duplicates"><summary></summary><ul></ul></details>
 <div class="bar"><label>Import as <select id="type"></select></label><span>Supabase · Needs review · Missing translations reuse the available name</span></div>
 </div>
+<div id="changes" hidden aria-live="polite"></div>
+<div id="tableNote" hidden></div>
+<main></main>
 <div id="mapper" hidden>
-<details><summary>Source data and quiz_item fields</summary><div class="scroll"><table id="samples"></table></div></details>
+<details><summary>Base database fields · first five new entries</summary><div class="scroll"><table id="samples"></table></div></details>
 <div id="mapping"></div>
 <button id="plan" hidden>Review changes and SQL</button>
 <div id="approval" hidden><h3>Import plan</h3><div id="summary"></div>
 <pre id="ddl"></pre><details><summary>Mapped values · first five selected rows</summary><pre id="payload"></pre></details>
 <label><input type="checkbox" id="approve"> I approve this mapping and the schema changes shown above.</label></div>
 </div>
-<main></main>
 <section><button id="all" hidden>Select all</button><span id="count">0 selected</span><button id="save" disabled>Add to review</button></section>
 <footer>Credits · <a href="https://restcountries.com/">REST Countries</a> · <a href="https://www.themoviedb.org/">The Movie Database</a><br>This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 <script type="module" src="/ui.js"></script></html>

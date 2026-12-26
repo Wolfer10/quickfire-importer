@@ -1,4 +1,4 @@
-import {fieldTypes,suggest} from './mapping.mjs'
+import {fieldTypes,suggest,describePlan} from './mapping.mjs'
 import {initBuilder} from './builder.mjs'
 const find=s=>document.querySelector(s)
 const form=find('form'),list=find('main'),save=find('#save'),statusLine=find('#status')
@@ -8,11 +8,14 @@ const all=find('#all'),type=find('#type'),review=find('#review'),csv=find('#csv'
 const mapper=find('#mapper'),mapping=find('#mapping'),plan=find('#plan'),approve=find('#approve')
 let source,preview,approval
 const local=()=>csv.checked&&!find('#local').hidden
-const selected=()=>Array.from(list.children).filter(el=>el.querySelector('input').checked)
+const entryRows=()=>preview?preview.entries||[]:Array.from(list.children)
+const selected=()=>entryRows().filter(el=>el.querySelector('input').checked)
 initBuilder(post)
 
 function clear(){
  preview=null
+ list.removeAttribute("id")
+ find("#changes").hidden=find("#tableNote").hidden=true
  mapper.hidden=true
  mapping.replaceChildren()
  invalidate()
@@ -117,8 +120,9 @@ function update(){
  if(source==='wikidata')return
  const n=selected().length
  find('#count').textContent=n+(local()?' selected':' to import')
- all.textContent=n&&n===list.children.length?'Clear selection':'Select all'
+ all.textContent=n&&n===entryRows().length?'Clear selection':'Select all'
  const mapped=choices().length>0
+ if(preview?.entries)showChanges()
  plan.hidden=!mapped
  plan.disabled=!n
  save.disabled=!n||(!local()&&(!type.value||!preview||mapped&&(!approval||!approve.checked)))
@@ -129,8 +133,8 @@ approve.onchange=update
 mapping.oninput=()=>{invalidate();update()}
 all.onclick=()=>{
  invalidate()
- const check=selected().length!==list.children.length
- for(const el of list.children)el.querySelector('input').checked=check
+ const check=selected().length!==entryRows().length
+ for(const el of entryRows())el.querySelector('input').checked=check
  update()
 }
 async function request(path,data){
@@ -210,7 +214,6 @@ form.onsubmit=e=>{
   const result=await request('/preview',{rows})
   const {catalog}=await request('/catalog',{})
   preview={rows,...result,catalog}
-  showSamples()
   const {fresh,duplicates,types}=result
   const skipped=duplicates.length+(duplicates.length===1?' duplicate':' duplicates')
   statusLine.textContent=rows.length+' found · '+fresh.length+' new · '+skipped
@@ -223,13 +226,9 @@ form.onsubmit=e=>{
   review.hidden=false
   type.replaceChildren(new Option('Choose entity type',''),...types.map(t=>new Option(t.type_key,t.id)))
   type.disabled=!fresh.length
-  appendRows(fresh.map(i=>rows[i]))
-  for(const el of list.children){
-   el.querySelector('input').checked=true
-   const [,en,hu]=el.querySelectorAll('input')
-   en.readOnly=hu.readOnly=true
-   hu.value=hu.value||en.value||el.readRow().title
-   en.value=en.value||hu.value
+  if(fresh.length){
+   showSamples()
+   renderEntries()
   }
   find('section').hidden=!fresh.length
  })
@@ -259,12 +258,7 @@ function appendRows(rows){
       const [,en,hu]=el.querySelectorAll('input')
       en.value=row.en
       hu.value=row.hu
-      if(source==='wikipedia'){
-        el.querySelector('span').textContent=row.title
-        const link=el.querySelector('a')
-        link.href=row.url
-        link.textContent=row.id+' ↗'
-      }else if(source==='countries'){
+      if(source==='countries'){
         el.querySelector('span').textContent=row.id+' / '+row.iso3
         const link=el.querySelector('a')
         link.href='https://restcountries.com/docs/countries'
@@ -368,7 +362,7 @@ function choices(){
 }
 function selection(){
  const {rows,revision,fresh}=preview
- const selected=fresh.filter((_,i)=>list.children[i].querySelector('input').checked)
+ const selected=fresh.filter((_,i)=>preview.entries[i].querySelector('input').checked)
  return {rows,revision,selected,type:type.value,mappings:choices()}
 }
 function showSamples(){
@@ -376,9 +370,9 @@ function showSamples(){
  const table=find('#samples')
  table.replaceChildren()
  const {rows,samples,fresh}=preview
- preview.fields=[...new Set(fresh.flatMap(i=>Object.keys(rows[i].fields)))]
- const records=samples.map((sample,i)=>[...Object.values(sample),...preview.fields.map(k=>rows[fresh[i]].fields[k])])
- for(const values of [[...Object.keys(samples[0]||{}),...preview.fields.map(k=>'Source · '+k)],...records]){
+ preview.fields=[...new Set(fresh.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
+ const records=samples.map(sample=>Object.values(sample))
+ for(const values of [Object.keys(samples[0]||{}),...records]){
   const tr=table.insertRow()
   for(const value of values)tr.insertCell().textContent=value??'—'
  }
@@ -457,3 +451,82 @@ plan.onclick=()=>busy(async()=>{
  find('#approval').hidden=false
  statusLine.textContent='Review the plan before confirming. Nothing has been written.'
 })
+
+function renderEntries(){
+ const {fresh,rows,fields}=preview
+ const note=find('#tableNote')
+ note.hidden=false
+ const hasDetails=fields.some(field=>field!=='wikidata_id')
+ note.textContent=fresh.length+' new entries · '+(hasDetails?'Scroll across for all fields. Change mappings below the table.':
+  'Only names and source identifiers were found. No other source fields were extracted.')
+ const table=document.createElement('table')
+ table.setAttribute('aria-label','New entries and source values')
+ const header=table.createTHead().insertRow()
+ preview.hints=new Map()
+ function heading(label,hint){
+  const cell=document.createElement('th')
+  cell.scope='col'
+  cell.textContent=label
+  const description=document.createElement('small')
+  description.textContent=hint
+  cell.append(description)
+  header.append(cell)
+  return description
+ }
+ heading('Hungarian','quiz_item.name_hu')
+ for(const field of fields)preview.hints.set(field,heading(field,''))
+ heading('English','quiz_item.name_en')
+ heading('Source','quiz_item.source_url')
+ const body=table.createTBody()
+ preview.entries=fresh.map(i=>{
+  const row=rows[i]
+  const tr=body.insertRow()
+  const label=document.createElement('label')
+  const box=document.createElement('input')
+  box.type='checkbox'
+  box.checked=true
+  label.append(box,row.hu||row.en||row.title)
+  tr.insertCell().append(label)
+  for(const field of fields){
+   const value=Object.hasOwn(row.fields,field)?row.fields[field]:null
+   tr.insertCell().textContent=value==null||value===''?'—':String(value)
+  }
+  tr.insertCell().textContent=row.en||row.hu||row.title
+  const link=document.createElement('a')
+  link.href=source==='wikipedia'?row.url:source==='movies'?'https://www.themoviedb.org/movie/'+row.id:
+   'https://api.restcountries.com/countries/v5/codes.alpha_2/'+row.id
+  link.target='_blank'
+  link.rel='noopener'
+  link.textContent=(row.title||row.id)+' ↗'
+  tr.insertCell().append(link)
+  return tr
+ })
+ list.id='entries'
+ list.replaceChildren(table)
+ list.scrollTop=list.scrollLeft=0
+}
+
+function showChanges(){
+ const panel=find('#changes')
+ panel.hidden=false
+ const entity=preview.types.find(t=>String(t.id)===type.value)?.type_key
+ const ready=entity&&preview.catalog
+ const {additions,destinations}=ready?describePlan(entity,preview.catalog,choices()):{additions:[],destinations:new Map()}
+ for(const [field,hint] of preview.hints){
+  hint.textContent=destinations.get(field)||(ready?'Ignored':'Source value')
+ }
+ const title=document.createElement('strong')
+ title.textContent=!preview.catalog?'Base fields only · Schema mapping unavailable':
+  !entity?'Choose an entity type above to see proposed columns':
+  !additions.length?'No new columns or tables proposed':'Proposed changes in execution order'
+ panel.replaceChildren(title)
+ if(additions.length){
+  const steps=document.createElement('ol')
+  for(const text of additions){
+   const li=document.createElement('li')
+   li.textContent=text
+   steps.append(li)
+  }
+  panel.append(steps)
+ }
+}

@@ -35,3 +35,24 @@ export function convert(value,type){
  }
  throw Error('Expected '+type+', received '+s.slice(0,60))
 }
+
+// Preserve mapping order, including lookup creation before its foreign key.
+export function describePlan(entity,catalog,mappings){
+ const columns=catalog.tables[entity]||{}
+ const additions=[],destinations=new Map()
+ for(const {field,mode,name,type} of mappings){
+  if(mode==='attribute'||mode==='fact'){
+   destinations.set(field,(mode==='fact'?'Fact':'Attribute')+' · '+name)
+   continue
+  }
+  const lookup=mode==='lookup'
+  const column=lookup?name+'_id':name
+  const target=entity+'.'+column
+  const ref='qf_ref_'+name
+  if(lookup&&!Object.hasOwn(catalog.tables,ref))additions.push('Create table '+ref+' (id, label)')
+  const exists=Object.hasOwn(columns,column)
+  if(!exists)additions.push('Add '+target+' · '+(lookup?'bigint → '+ref+'.id':type))
+  destinations.set(field,(exists?'Existing':'New')+' · '+target)
+ }
+ return {additions,destinations}
+}

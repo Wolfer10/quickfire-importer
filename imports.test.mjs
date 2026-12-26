@@ -116,3 +116,18 @@ test('mapped SQL preview is read only and approval binds the selected values and
  assert.deepEqual(await run(true),{count:1})
  assert.equal(commits,1)
 })
+
+import {describePlan} from './mapping.mjs'
+test('preview distinguishes new columns from existing fields and orders lookup creation first',()=>{
+ const fields=[
+  {field:'County',mode:'lookup',name:'county'},
+  {field:'Area',mode:'column',name:'area',type:'numeric'},
+  {field:'Lat',mode:'column',name:'latitude',type:'numeric'},
+  {field:'Population',mode:'fact',name:'population'}
+ ]
+ const {additions,destinations}=describePlan('city',catalog,fields)
+ assert.deepEqual(additions,['Create table qf_ref_county (id, label)','Add city.county_id · bigint → qf_ref_county.id','Add city.area · numeric'])
+ assert.equal(destinations.get('Lat'),'Existing · city.latitude')
+ assert.equal(destinations.get('Population'),'Fact · population')
+ assert.deepEqual(describePlan('city',{tables:{city:{county_id:'bigint'},qf_ref_county:{}}},fields.slice(0,1)).additions,[])
+})
