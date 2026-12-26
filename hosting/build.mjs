@@ -1,6 +1,6 @@
 import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises'
 const origin=new URL(process.env.API_ORIGIN||'https://example.vercel.app')
-if(origin.protocol!=='https:'||!origin.hostname.endsWith('.vercel.app')||origin.origin!==process.env.API_ORIGIN)throw Error('Set API_ORIGIN to your production https://project.vercel.app origin without a trailing slash.')
+if(origin.protocol!=='https:'||!origin.hostname.endsWith('.vercel.app')||origin.origin!==process.env.API_ORIGIN?.trim().replace(/\/$/,''))throw Error('Set API_ORIGIN to your production https://project.vercel.app origin with or without a trailing slash.')
 await mkdir('_site',{recursive:true})
 for(const file of ['index.html','database.html','tables.html','database.js','tables.js','pager.js','ui.js','builder.mjs','query.mjs','sources.mjs']){
  let content=await readFile(file,'utf8')

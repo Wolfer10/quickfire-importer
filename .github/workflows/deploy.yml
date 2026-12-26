@@ -32,7 +32,7 @@ jobs:
       - run: node --test
       - run: node hosting/build.mjs
         env:
-          API_ORIGIN: https://quickfire-test.vercel.app
+          API_ORIGIN: https://quickfire-test.vercel.app/
       - run: node hosting/check.mjs
   configuration:
     environment: "github-pages"
@@ -112,7 +112,7 @@ jobs:
         env:
           API_ORIGIN: ${{ vars.API_ORIGIN }}
         run: |
-          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: https://wolfer10.github.io' -H 'Content-Type: application/json' --data '{}' "$API_ORIGIN/api")
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: https://wolfer10.github.io' -H 'Content-Type: application/json' --data '{}' "${API_ORIGIN%/}/api")
           test "$status" = 401
       - run: node hosting/check.mjs
       - uses: actions/upload-pages-artifact@v3
