@@ -10,7 +10,7 @@ Keep quickfire-importer and Hungarian Quiz app as sibling folders. For a differe
 
 Use Node 22.11+ in this directory. Copy .env.example to .env and set TMDB_READ_TOKEN to your API Read Access Token from https://www.themoviedb.org/settings/api. Keep this file private. Run npm start and open http://127.0.0.1:4317. No package installation required. Stop with Ctrl+C. Run npm test with the app stopped.
 
-Search returns the first English results page with Hungarian matches by TMDB ID. Refine the query for other results. Check both titles against the linked source. Missing translations can appear as original titles. Select movies and click Add to review to update quiz-categories/Movies/Movie Titles and Release Years/answers.csv. Avoid editing the CSV during imports. Matching IDs or either normalized title are skipped, including remakes with identical titles.
+For local CSV review, enable **Use local CSV review instead of Supabase**. Search returns the first English results page with Hungarian matches by TMDB ID. Refine the query for other results. Check both titles against the linked source. Missing translations can appear as original titles. Select movies and click Add to review to update quiz-categories/Movies/Movie Titles and Release Years/answers.csv. Avoid editing the CSV during imports. Matching IDs or either normalized title are skipped, including remakes with identical titles.
 
 Review the CSV diff before changing human_review to verified. Follow database/README.md in the quiz project to rebuild and apply the answer bank separately. CSV imports do not contact Supabase.
 
@@ -65,3 +65,38 @@ returning id;
 ```
 
 Reload the site. To revoke access, use the same UUID with UPDATE auth.users SET raw_app_meta_data = raw_app_meta_data - 'quickfire_role' WHERE id = 'REPLACE_WITH_VERIFIED_UUID'::uuid. The API checks the current Supabase user on each request. Never assign roles through user-editable metadata.
+
+## Supabase import
+
+Select **Wikipedia URL**, **API · TMDB movies** or **API · REST Countries**, enter a URL or query, and choose **Preview import**. The hosted app uses the existing Google admin check and server-side Supabase key. Local database imports also require a server key. The Wikidata query builder remains preview-only.
+
+Wikipedia accepts language-specific /wiki/ and /w/index.php?title= links. Articles return the subject and optionally linked articles. Categories fetch successive pages of direct articles without recursing into subcategories. The importer requires a complete result before previewing it. Use a smaller source if it exceeds 10,000 rows or the 4 MB request limit. API searches use the provider results shown for that query.
+
+Expand duplicates to see matches by stable key, source URL or normalized name (including aliases) against quiz_item and earlier incoming rows. Equal names can identify different people. Check skipped entries manually. Missing translations reuse an available name or page title. Deselect unwanted rows and choose one entity type for the selection.
+
+**Confirm import** asks for final confirmation, repeats the comparison and rejects a changed selection of eligible rows. Base imports create quiz_item records marked human_review. Existing answers are skipped. Category membership and CSV files stay unchanged. The check and insert are separate requests, so avoid simultaneous imports of overlapping sources. After a timeout, preview again before retrying.
+
+### Wikipedia list articles
+
+Choose **Wikipedia URL → List or table entries**, paste a URL such as https://hu.wikipedia.org/wiki/Magyarország_városai and click **Find lists**. Review the counts and example titles. Select the city column(s) and leave county or other columns unchecked. **Preview import** resolves the selected titles and checks Supabase before confirmation.
+
+Each table cell or bullet contributes its first eligible article link. Plain text, image-only links, missing pages and references are skipped. Counts show distinct linked titles per group before resolving redirects and combining selected groups. Review the selection for unusual layouts or multiple links in one cell.
+
+### Enabling schema suggestions and mapped imports
+
+1. Review [the migration](supabase/migrations/202610120001_import.sql) against your Supabase schema in staging. Apply it once as the table owner via the SQL Editor or your migration pipeline. Deploy the API and Pages together. The GitHub workflow does not run database migrations. Until the RPCs are installed, only base fields can be imported.
+2. Hosted requests require the verified Google admin described above. Keep the Supabase service key server-side. The local loopback server trusts the machine operator as administrator. Do not expose it or supply production keys on shared machines.
+3. Preview a source, choose an entity type and inspect **Source data and quiz_item fields**. The first five eligible records show the base values and extra source fields. For Wikipedia tables select the linked name column only. Neighboring cells supply values for that name. Repeated titles keep the first row in a column and later selected groups can override matching fields. Ordinary articles and categories supply a Wikidata ID when available. API imports use the fields returned by the provider adapters.
+4. Choose **Ignore**, **Table column**, **Lookup + FK**, **Item attribute**, or **Existing fact** per field. Suggestions use names, sample types, the schema and previously applied mappings. Check the units and dates yourself. Numbers accept spaces as thousands separators and a comma or dot for decimals. Plain dates use YYYY-MM-DD. For facts choose an existing scalar predicate. Use a distinct attribute name for each property. The importer does not infer a fact's unit or validity period.
+5. **Review changes and SQL** validates the selected values and shows the database-generated DDL. Inspect the samples, approve and confirm. Changing selected rows or mappings clears approval. To cancel, leave approval unchecked or cancel the final dialog. With all fields ignored, only base rows are written.
+6. Refresh the table browser after PostgREST reloads. Applied plans and administrator IDs are recorded in quickfire_private.import_log. The last successful mapping for each provider, entity and field is suggested again.
+
+Only allowlisted detail tables matching the entity type key and containing item_id support physical columns. New columns are nullable and inherit the existing table's access policies. Lookup creates a restricted qf_ref_NAME label table and a NAME_id foreign key on the detail table. Labels are matched exactly. No arbitrary SQL, drops, type changes or modifications to existing answers are supported. The migration assumes numeric quiz IDs and the repository's existing typed fact and attribute structure. Check required detail columns and constraints in staging. All mapped writes, DDL and audit entries share one PostgreSQL transaction. DDL can lock a table, so schedule large changes appropriately.
+
+Optional isolated PostgreSQL integration test from the project root (requires npm registry access):
+
+```sh
+fixture=$(mktemp -d)
+npm install --prefix "$fixture" --ignore-scripts @electric-sql/pglite@0.6.4
+node scripts/check-import.mjs "$fixture"
+```

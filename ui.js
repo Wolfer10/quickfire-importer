@@ -1,53 +1,220 @@
+import {fieldTypes,suggest} from './mapping.mjs'
 import {initBuilder} from './builder.mjs'
 const find=s=>document.querySelector(s)
 const form=find('form'),list=find('main'),save=find('#save'),statusLine=find('#status')
-
-const picker=find('select')
-let source='movies'
-const builder=find('#builder')
-initBuilder(post)
-picker.onchange=()=>{
- if(source!=='wikidata'&&selected().length&&!confirm('Discard selection and switch sources?')){picker.value=source;return}
- source=picker.value
- const country=source==='countries'
- list.replaceChildren()
- const wiki=source==='wikidata'
- form.hidden=find('section').hidden=wiki
- builder.hidden=!wiki
- if(wiki){find('h1').textContent='Wikidata query builder';find('p').textContent='Combine conditions to find quiz answers. All conditions must match.';statusLine.textContent='Preview only · No API key required';if(find('#template').value.startsWith('hu-'))find('#load').click();return}
- update()
- form.reset()
- find('h1').textContent=country?'Import countries':'Import movie titles'
- find('p').textContent=country?'Compare country names with the local CSV. Existing ISO codes are protected.':'Check both titles before adding a movie for review.'
- form.querySelector('input').placeholder=country?'Try Hungary':'Try Son of Saul'
- form.querySelector('input').setAttribute('aria-label',country?'Country':'Movie title')
- form.querySelector('button').textContent=country?'Search countries':'Search TMDB'
- statusLine.textContent=country?'Hungarian names are suggestions from Intl.DisplayNames. Verify before saving.':'Verify both translations.'
-}
+const extract=find('#extract'),columns=find('#columns')
+const picker=find('header select'),builder=find('#builder'),term=form.querySelector('input')
+const all=find('#all'),type=find('#type'),review=find('#review'),csv=find('#csv')
+const mapper=find('#mapper'),mapping=find('#mapping'),plan=find('#plan'),approve=find('#approve')
+let source,preview,approval
+const local=()=>csv.checked&&!find('#local').hidden
 const selected=()=>Array.from(list.children).filter(el=>el.querySelector('input').checked)
-function update(){
-  const n=source==='wikidata'?0:selected().length
-  find('#count').textContent=n+' selected'
-  save.disabled=!n
+initBuilder(post)
+
+function clear(){
+ preview=null
+ mapper.hidden=true
+ mapping.replaceChildren()
+ invalidate()
+ list.replaceChildren()
+ review.hidden=find('section').hidden=true
+ find('#duplicates').open=false
 }
-list.onchange=update
-async function post(path,data,done){
-  builder.inert=picker.disabled=form.querySelector('button').disabled=save.disabled=list.inert=true
-  statusLine.textContent='Working…'
-  try{
-    const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,source})})
-    const result=await response.json()
-    if(!response.ok) throw Error(result.error)
-    done(result)
-  }catch(e){statusLine.textContent=e.message}
-  finally{builder.inert=picker.disabled=form.querySelector('button').disabled=list.inert=false;update()}
+function configure(){
+ resetColumns()
+ extract.value='subject'
+ source=picker.value
+ clear()
+ const wiki=source==='wikipedia',query=source==='wikidata',country=source==='countries'
+ form.hidden=query
+ builder.hidden=!query
+ find('#wikiOptions').hidden=!wiki
+ find('#local').hidden=wiki||query||!!window.callImporter
+ form.reset()
+ if(query){
+  find('h1').textContent='Wikidata query builder'
+  find('p').textContent='Combine conditions to find quiz answers. All conditions must match.'
+  statusLine.textContent='Preview only · No API key required'
+  if(find('#template').value.startsWith('hu-'))find('#load').click()
+  return
+ }
+ find('h1').textContent=wiki?'Import from Wikipedia':country?'Import countries':'Import movie titles'
+ find('p').textContent=wiki?'Paste an article or category URL. Categories include all direct articles.':
+  local()?'Select entries to add to the local review CSV.':'Search the API and compare the results with your Supabase answer bank.'
+ term.maxLength=wiki?2048:160
+ term.placeholder=wiki?'https://hu.wikipedia.org/wiki/Kategória:Magyar_színészek':country?'Try Hungary':'Try Son of Saul'
+ term.setAttribute('aria-label',wiki?'Wikipedia URL':country?'Country':'Movie title')
+ form.querySelector('button').textContent=local()?'Search':'Preview import'
+ statusLine.textContent=local()?'Check both names before saving.':'Nothing is written until you confirm.'
+ all.hidden=local()
+ save.textContent=local()?'Add to review':'Confirm import'
+}
+picker.onchange=configure
+csv.onchange=configure
+configure()
+function resetColumns(){
+ columns.replaceChildren()
+ columns.hidden=true
+}
+term.oninput=extract.onchange=()=>{
+ clear()
+ resetColumns()
+ const scan=source==='wikipedia'&&extract.value==='list'
+ form.querySelector('button').textContent=scan?'Find lists':local()?'Search':'Preview import'
+ statusLine.textContent=scan?'Choose the column containing the names after scanning.':'Run a new search to refresh results.'
+}
+columns.onchange=()=>{clear();statusLine.textContent='Preview the selected columns to check duplicates.'}
+
+function update(){
+ if(source==='wikidata')return
+ const n=selected().length
+ find('#count').textContent=n+(local()?' selected':' to import')
+ all.textContent=n&&n===list.children.length?'Clear selection':'Select all'
+ const mapped=choices().length>0
+ plan.hidden=!mapped
+ plan.disabled=!n
+ save.disabled=!n||(!local()&&(!type.value||!preview||mapped&&(!approval||!approve.checked)))
+}
+list.onchange=()=>{invalidate();update()}
+type.onchange=()=>{renderMappings();update()}
+approve.onchange=update
+mapping.oninput=()=>{invalidate();update()}
+all.onclick=()=>{
+ invalidate()
+ const check=selected().length!==list.children.length
+ for(const el of list.children)el.querySelector('input').checked=check
+ update()
+}
+async function request(path,data){
+ const body=JSON.stringify({...data,source})
+ if(new Blob([body]).size>4000000)throw Error('Too much data. Choose a smaller category or search.')
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body})
+ const result=await response.json()
+ if(!response.ok)throw Error(result.error||'Request failed.')
+ return result
+}
+async function busy(task){
+ if(picker.disabled)return
+ picker.disabled=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=true
+ statusLine.textContent='Working…'
+ try{await task()}catch(e){statusLine.textContent=e.message}
+ finally{
+  picker.disabled=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=false
+  update()
+ }
+}
+function post(path,data,done){
+ return busy(async()=>done(await request(path,data)))
 }
 form.onsubmit=e=>{
-  e.preventDefault()
-  if(selected().length&&!confirm('Discard this selection and search again?'))return
-  post('/search',{q:form.querySelector('input').value},rows=>{
-    list.replaceChildren()
-    statusLine.textContent=rows.length?source==='countries'?rows.length+' results shown (up to 20). Refine your search for more.':rows.length+' results shown. Verify translations, especially identical titles.':'No matches. Try another spelling.'
+ e.preventDefault()
+ busy(async()=>{
+  clear()
+  const q=term.value
+  let rows=[]
+  if(source==='wikipedia'){
+   if(extract.value==='list'){
+    if(columns.hidden){
+     const groups=listGroups(await request('/search',{q,scan:true}))
+     if(!groups.length)throw Error('No linked entries found in tables or lists.')
+     for(const group of groups){
+      const label=document.createElement('label')
+      const box=document.createElement('input')
+      box.type='checkbox'
+      box.titles=group.titles
+      box.fields=group.fields
+      box.checked=group.suggested
+      label.append(box,' '+group.label+' · '+group.titles.length+' · '+group.titles.slice(0,3).join(', '))
+      columns.append(label)
+     }
+     columns.hidden=false
+     form.querySelector('button').textContent='Preview import'
+     statusLine.textContent='Check the samples and select the columns or lists you want to import.'
+     return
+    }
+    const groups=Array.from(columns.querySelectorAll(':checked'))
+    const fields=new Map()
+    for(const box of groups)for(const title of box.titles){
+     const values=box.fields?.get(title)||{}
+     fields.set(title,{...fields.get(title),...values})
+    }
+    const titles=[...fields.keys()]
+    if(!titles.length||titles.length>10000)throw Error('Select between 1 and 10,000 linked entries.')
+    for(let i=0;i<titles.length;i+=50){
+     statusLine.textContent='Resolving Wikipedia entries · '+i+' of '+titles.length
+     const page=await request('/search',{q,titles:titles.slice(i,i+50)})
+     for(const row of page.rows)rows.push({...row,fields:fields.get(row.title)||fields.get(row.original)||{}})
+    }
+   }else{
+   let cursor
+   const visited=new Set()
+   do{
+    const page=await request('/search',{q,links:extract.value==='links',cursor})
+    rows.push(...page.rows)
+    cursor=page.next
+    statusLine.textContent=rows.length+' entries loaded from Wikipedia…'
+    if(visited.has(cursor)||rows.length>10000)throw Error('Could not load the complete list. Try a smaller category.')
+    visited.add(cursor)
+   }while(cursor)
+   }
+  }else rows=await request('/search',{q})
+  if(!rows.length){statusLine.textContent='No entries found.';return}
+  if(local()){
+   appendRows(rows)
+   find('section').hidden=false
+   statusLine.textContent=rows.length+' results. Check both names before saving.'
+   return
+  }
+  for(const row of rows){
+   if(source==='movies')row.fields={year:row.year,...row.details}
+   if(source==='countries')row.fields={iso_alpha2:row.id,iso3:row.iso3,numeric:row.numeric,landlocked:row.landlocked}
+   if(source==='wikipedia')row.fields={wikidata_id:row.id.startsWith('Q')?row.id:null,...row.fields}
+  }
+  statusLine.textContent='Comparing '+rows.length+' entries with Supabase…'
+  const result=await request('/preview',{rows})
+  const {catalog}=await request('/catalog',{})
+  preview={rows,...result,catalog}
+  showSamples()
+  const {fresh,duplicates,types}=result
+  const skipped=duplicates.length+(duplicates.length===1?' duplicate':' duplicates')
+  statusLine.textContent=rows.length+' found · '+fresh.length+' new · '+skipped
+  find('#duplicates summary').textContent=skipped+' skipped'
+  find('#duplicates ul').replaceChildren(...duplicates.map(({i,match,reason})=>{
+   const li=document.createElement('li')
+   li.textContent=(rows[i].title||rows[i].hu||rows[i].en)+' → '+match+' ('+reason+')'
+   return li
+  }))
+  review.hidden=false
+  type.replaceChildren(new Option('Choose entity type',''),...types.map(t=>new Option(t.type_key,t.id)))
+  type.disabled=!fresh.length
+  appendRows(fresh.map(i=>rows[i]))
+  for(const el of list.children){
+   el.querySelector('input').checked=true
+   const [,en,hu]=el.querySelectorAll('input')
+   en.readOnly=hu.readOnly=true
+   hu.value=hu.value||en.value||el.readRow().title
+   en.value=en.value||hu.value
+  }
+  find('section').hidden=!fresh.length
+ })
+}
+save.onclick=()=>{
+ if(local())return saveCSV()
+ if(!preview||!type.value)return
+ const payload=selection()
+ const {selected}=payload
+ if(payload.mappings.length&&(!approval||!approve.checked))return
+ if(!selected.length||!confirm('Import '+selected.length+' entries as '+type.selectedOptions[0].text+' into Supabase for review?'))return
+ busy(async()=>{
+  try{
+   const result=await request('/confirm',{...payload,approval})
+   statusLine.textContent=result.count+' imported into Supabase for review.'
+  }catch(error){
+   throw Error(error.message+' Refresh the preview to verify database state before retrying.')
+  }finally{clear()}
+ })
+}
+function appendRows(rows){
     for(const row of rows){
       const el=document.createElement('article')
       el.innerHTML='<div><label><input type="checkbox"> <span></span></label><br><a target="_blank" rel="noopener">TMDB ↗</a></div><label>English<input type="text"></label><label>Hungarian<input type="text"></label>'
@@ -56,7 +223,12 @@ form.onsubmit=e=>{
       const [,en,hu]=el.querySelectorAll('input')
       en.value=row.en
       hu.value=row.hu
-      if(source==='countries'){
+      if(source==='wikipedia'){
+        el.querySelector('span').textContent=row.title
+        const link=el.querySelector('a')
+        link.href=row.url
+        link.textContent=row.id+' ↗'
+      }else if(source==='countries'){
         el.querySelector('span').textContent=row.id+' / '+row.iso3
         const link=el.querySelector('a')
         link.href='https://restcountries.com/docs/countries'
@@ -65,17 +237,187 @@ form.onsubmit=e=>{
         info.style.gridColumn='1/-1'
         info.textContent='ISO '+row.numeric+' · Landlocked: '+(row.landlocked??'unknown')+(row.existing?' · Already saved as '+row.existing:' · New code')
         el.append(info)
-        if(row.existing)el.querySelectorAll('input').forEach(input=>input.disabled=true)
+        if(local()&&row.existing)el.querySelectorAll('input').forEach(input=>input.disabled=true)
       }
       el.readRow=()=>({...row,en:en.value,hu:hu.value})
       list.append(el)
     }
-  })
 }
-save.onclick=()=>{
+function saveCSV(){
   const rows=selected().map(el=>el.readRow())
   post('/import',{rows},result=>{
     statusLine.textContent=result.count+' added to answers.csv for review. '+(rows.length-result.count)+' skipped due to matching codes, IDs or names.'
     selected().forEach(el=>el.querySelector('input').checked=false)
   })
 }
+
+// Keep Wikipedia markup inert. Only text and article titles leave the template.
+function listGroups({html,origin}){
+ const template=document.createElement('template')
+ template.innerHTML=html
+ const doc=template.content
+ for(const node of doc.querySelectorAll('.navbox,.infobox,.metadata,.reflist,.references,.toc,.mw-editsection,sup,script,style,nav'))node.remove()
+ function firstTitle(cell){
+  for(const a of cell.querySelectorAll('a[href]')){
+   if(!a.textContent.trim()||a.matches('.new,.external')||a.closest('td,th,li')!==cell)continue
+   try{
+    const url=new URL(a.getAttribute('href'),origin+'/wiki/')
+    if(url.origin!==origin||!url.pathname.startsWith('/wiki/'))continue
+    const title=decodeURIComponent(url.pathname.slice(6)).replaceAll('_',' ').trim()
+    if(title&&!title.includes(':')&&!/^\d+$/.test(title))return title
+   }catch{continue}
+  }
+ }
+ const groups=[]
+ function add(label,values,suggested=false,fields){
+  const titles=[...new Set(values.filter(Boolean))]
+  if(titles.length)groups.push({label,titles,suggested,fields})
+ }
+ let n=0
+ for(const table of doc.querySelectorAll('table')){
+  if(table.parentElement?.closest('table'))continue
+  n++
+  const headers=[],values=[],occupied=[],cells=[]
+  for(const row of table.rows){
+   const heading=!row.querySelector('td')
+   let i=0
+   for(const cell of row.cells){
+    while(occupied[i]>row.rowIndex)i++
+    for(let j=i;j<i+cell.colSpan;j++)occupied[j]=row.rowIndex+cell.rowSpan
+    if(cell.colSpan===1){
+     if(heading)headers[i]=cell.textContent.trim().replace(/\s+/g,' ')
+     else{
+      const title=firstTitle(cell)
+      ;(values[i]??=[])[row.rowIndex]=title
+      for(let j=0;j<cell.rowSpan;j++){
+       const record=cells[row.rowIndex+j]??=[]
+       record[i]=cell.textContent.trim().replace(/\s+/g,' ')
+      }
+     }
+    }
+    i+=cell.colSpan
+   }
+  }
+  values.forEach((items,i)=>{
+   const name=headers[i]||'Column '+(i+1)
+   const fields=new Map()
+   items.forEach((title,index)=>{
+    if(!title||fields.has(title))return
+    const entries=[]
+    cells[index].forEach((value,j)=>{
+     if(j===i||!value)return
+     const label=headers[j]||'Column '+(j+1)
+     entries.push([headers.indexOf(label)===j||!headers[j]?label:label+' '+(j+1),value])
+    })
+    fields.set(title,Object.fromEntries(entries))
+   })
+   add('Table '+n+' · '+name,items,/^(város|település|city|town)( neve| name)?$/i.test(name),fields)
+  })
+ }
+ let k=0
+ for(const list of doc.querySelectorAll('ul,ol')){
+  if(list.closest('table'))continue
+  add('List '+(++k),Array.from(list.querySelectorAll(':scope > li'),firstTitle))
+ }
+ return groups
+}
+
+function invalidate(){
+ approval=null
+ approve.checked=false
+ find('#approval').hidden=true
+}
+function choices(){
+ return Array.from(mapping.querySelectorAll('.mapping'),row=>row.read()).filter(m=>m.mode!=='ignore')
+}
+function selection(){
+ const {rows,revision,fresh}=preview
+ const selected=fresh.filter((_,i)=>list.children[i].querySelector('input').checked)
+ return {rows,revision,selected,type:type.value,mappings:choices()}
+}
+function showSamples(){
+ mapper.hidden=false
+ const table=find('#samples')
+ table.replaceChildren()
+ const {rows,samples,fresh}=preview
+ preview.fields=[...new Set(fresh.flatMap(i=>Object.keys(rows[i].fields)))]
+ const records=samples.map((sample,i)=>[...Object.values(sample),...preview.fields.map(k=>rows[fresh[i]].fields[k])])
+ for(const values of [[...Object.keys(samples[0]||{}),...preview.fields.map(k=>'Source · '+k)],...records]){
+  const tr=table.insertRow()
+  for(const value of values)tr.insertCell().textContent=value??'—'
+ }
+ renderMappings()
+}
+function renderMappings(){
+ invalidate()
+ mapping.replaceChildren()
+ if(!preview?.fresh.length)return
+ const {catalog,fields,rows,fresh}=preview
+ const entity=preview.types.find(t=>String(t.id)===type.value)?.type_key
+ if(!catalog){
+  mapping.textContent='Base fields only. Install the Supabase import migration to map extra fields.'
+  return
+ }
+ if(!entity||!fields.length)return
+ const cols=catalog.tables[entity]||{}
+ const help=document.createElement('p')
+ help.textContent='Map extra fields or ignore them. Existing '+entity+' columns: '+(Object.keys(cols).join(', ')||'none')+'. Lookup creates a shared label table and a foreign key.'
+ mapping.append(help)
+ for(const field of fields){
+  const values=fresh.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
+  if(!values.length)continue
+  const proposed=suggest(field,values,entity,source,catalog)
+  const row=document.createElement('div')
+  row.className='mapping'
+  row.innerHTML='<strong></strong><select></select><input placeholder="Destination"><select></select>'
+  const [label,mode,name,kind]=row.children
+  label.textContent=field
+  const sample=document.createElement('small')
+  sample.textContent=String(values[0]).slice(0,80)+' · '+values.length+' values'
+  label.append(sample)
+  for(const [control,role] of [[mode,'Mapping'],[name,'Destination'],[kind,'Type']])control.setAttribute('aria-label',role+' for '+field)
+  for(const [value,text] of Object.entries({ignore:'Ignore',column:'Table column',lookup:'Lookup + FK',attribute:'Item attribute',fact:'Existing fact'})){
+   if(!cols.item_id&&['lookup','column'].includes(value))continue
+   mode.add(new Option(text,value))
+  }
+  for(const value of fieldTypes)kind.add(new Option(value,value))
+  mode.value=proposed.mode
+  name.value=proposed.name
+  kind.value=proposed.type
+  const hint=document.createElement('small')
+  label.append(hint)
+  const options=document.createElement('datalist')
+  options.id='targets-'+mapping.children.length
+  name.setAttribute('list',options.id)
+  row.append(options)
+  function refresh(){
+   const existing=mode.value==='column'&&Object.hasOwn(cols,name.value)
+   const fact=mode.value==='fact'&&catalog.predicates[name.value]
+   if(existing)kind.value=cols[name.value]
+   if(fact)kind.value=fact==='decimal'?'numeric':fact
+   if(mode.value==='lookup')kind.value='text'
+   name.disabled=mode.value==='ignore'
+   kind.disabled=name.disabled||existing||!!fact||mode.value==='lookup'
+   hint.textContent=mode.value==='column'?(existing?'Existing column':'New column'):
+    mode.value==='lookup'?'qf_ref_'+name.value+' → '+entity+'.'+name.value+'_id':''
+   const targets=mode.value==='fact'?catalog.predicates:mode.value==='column'?cols:{}
+   options.replaceChildren(...Object.keys(targets).filter(k=>!k.endsWith('_id')).map(k=>new Option(k,k)))
+  }
+  mode.onchange=name.oninput=refresh
+  refresh()
+  row.read=()=>({field,mode:mode.value,name:name.value.trim(),type:kind.value})
+  mapping.append(row)
+ }
+}
+plan.onclick=()=>busy(async()=>{
+ invalidate()
+ const payload=selection()
+ const result=await request('/plan',payload)
+ approval=result.token
+ find('#summary').textContent=payload.selected.length+' selected · '+result.mappings.length+' mapped fields · '+result.statements.length+' SQL statements'
+ find('#ddl').textContent=result.mappings.map(m=>m.field+' → '+m.mode+' · '+m.name+' ('+m.type+')').join('\n')+'\n\n'+
+  (result.statements.length?result.statements.map(s=>s+';').join('\n'):'No schema changes.')
+ find('#payload').textContent=JSON.stringify(result.samples,null,2)
+ find('#approval').hidden=false
+ statusLine.textContent='Review the plan before confirming. Nothing has been written.'
+})

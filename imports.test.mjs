@@ -1,0 +1,118 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {wikipedia} from './wikipedia.mjs'
+import {reviewImport} from './imports.mjs'
+
+const q='https://hu.wikipedia.org/wiki/Kategória:Magyar_színészek'
+test('category URL, continuation and English title',async()=>{
+ const result=await wikipedia({q,cursor:'abc'},async(url,options)=>{
+  const params=new URL(url).searchParams
+  assert.equal(options.redirect,'error')
+  if(params.has('generator')){
+   assert.equal(params.get('gcmcontinue'),'abc')
+   assert.equal(params.get('gcmnamespace'),'0')
+   return Response.json({query:{pages:[{ns:0,pageid:3,title:'Teszt',pageprops:{wikibase_item:'Q3'}}]},continue:{gcmcontinue:'next'}})
+  }
+  if(params.has('pageids'))return Response.json({query:{pages:[{pageid:3,langlinks:[{lang:'en',title:'Test'}]}]}})
+  assert.equal(params.get('titles'),'Kategória:Magyar_színészek')
+  return Response.json({query:{pages:[{ns:14,title:'Kategória:Magyar színészek'}]}})
+ })
+ assert.equal(result.next,'next')
+ assert.deepEqual(result.rows,[{hu:'Teszt',en:'Test',title:'Teszt',id:'Q3',url:'https://hu.wikipedia.org/wiki/Teszt'}])
+})
+test('mobile article, missing translation and invalid domains',async()=>{
+ const result=await wikipedia({q:'https://en.m.wikipedia.org/wiki/Test#section'},async()=>Response.json({query:{pages:[{ns:0,pageid:3,title:'Test'}]}}))
+ assert.equal(result.rows[0].hu,'')
+ assert.equal(result.rows[0].id,'wiki:en:3')
+ await assert.rejects(wikipedia({q:'https://hu.wikipedia.org.example.org/wiki/Test'}),/URL/)
+})
+test('preview skips aliases and batch repeats, confirmation checks freshness and inserts only selected rows',async()=>{
+ const writes=[],db=[{id:1,name_hu:'Existing',accepted_names:['Ábel']}]
+ const request=async(url,options)=>{
+  if(options.method==='POST'){
+   writes.push(JSON.parse(options.body))
+   return new Response(null,{status:201})
+  }
+  if(url.includes('entity_type?'))return Response.json([{id:7,type_key:'actor'}])
+  return Response.json(url.endsWith('gt.0')?db:[])
+ }
+ const input={source:'wikipedia',rows:['ÁBEL','Béla','Béla','Dóra'].map((title,i)=>({title,hu:title,en:'',id:'Q'+(i+1),url:'https://hu.wikipedia.org/wiki/'+i}))}
+ const run=commit=>reviewImport(input,commit,{SUPABASE_SECRET_KEY:'test'},request)
+ const result=await run(false)
+ assert.deepEqual(result.fresh,[1,3])
+ assert.equal(result.duplicates.length,2)
+ Object.assign(input,{revision:result.revision,type:'7',selected:[0]})
+ await assert.rejects(run(true),/Select/)
+ assert.equal(writes.length,0)
+ input.selected=[1]
+ assert.deepEqual(await run(true),{count:1})
+ assert.equal(writes[0].length,1)
+ assert.equal(writes[0][0].entity_type_id,7)
+ assert.equal(writes[0][0].verification,'human_review')
+ db.push({...writes[0][0],id:2})
+ await assert.rejects(run(true),/changed/)
+ assert.equal(writes.length,1)
+})
+
+test('list scan requests rendered article content and resolves only selected titles',async()=>{
+ const q='https://hu.wikipedia.org/wiki/Magyarország_városai'
+ const html='<table><tr><th>Város</th><th>Vármegye</th></tr></table>'
+ const request=async url=>{
+  const params=new URL(url).searchParams
+  if(params.get('action')==='parse'){
+   assert.equal(params.get('page'),'Magyarország_városai')
+   assert.equal(params.get('prop'),'text')
+   return Response.json({parse:{text:html}})
+  }
+  if(params.has('pageids'))return Response.json({query:{pages:[]}})
+  assert.equal(params.get('titles'),'Szeged|Pécs')
+  return Response.json({query:{pages:[{ns:0,title:'Szeged',pageid:1},{ns:0,title:'Pécs',pageid:2}]}})
+ }
+ assert.deepEqual(await wikipedia({q,scan:true},request),{html,origin:'https://hu.wikipedia.org'})
+ const result=await wikipedia({q,titles:['Szeged','Pécs']},request)
+ assert.deepEqual(result.rows.map(row=>row.hu),['Szeged','Pécs'])
+ await assert.rejects(wikipedia({q,titles:['A|B']},request),/Invalid/)
+ await assert.rejects(wikipedia({q,titles:Array(51).fill('X')},request),/Invalid/)
+})
+
+import {suggest,convert} from './mapping.mjs'
+const catalog={tables:{city:{item_id:'bigint',latitude:'numeric'}},predicates:{population:'integer'},saved:{}}
+test('suggestions prefer remembered mappings, existing fields and typed predicates',()=>{
+ const field=name=>suggest(name,['123'],'city','wikipedia',catalog)
+ assert.equal(field('Vármegye').mode,'lookup')
+ assert.equal(field('Szélesség').type,'numeric')
+ assert.equal(field('Népesség (2024)').mode,'fact')
+ assert.equal(field('Terület (km²)').name,'area_km2')
+ const saved={'city:wikipedia:Vármegye':{mode:'attribute',name:'county',type:'text'}}
+ assert.equal(suggest('Vármegye',[],'city','wikipedia',{...catalog,saved}).mode,'attribute')
+ assert.equal(convert('1 234,56','numeric'),'1234.56')
+ assert.throws(()=>convert('2024-02-31','date'))
+ assert.throws(()=>convert('123456','smallint'))
+ assert.throws(()=>convert('1 2','integer'))
+})
+test('mapped SQL preview is read only and approval binds the selected values and user',async()=>{
+ let commits=0
+ const request=async(url,options)=>{
+  if(url.endsWith('qf_catalog'))return Response.json(catalog)
+  if(url.endsWith('qf_import')){
+   const args=JSON.parse(options.body)
+   if(!args.approved)return Response.json(['ALTER TABLE public.city ADD COLUMN area numeric'])
+   commits++
+   assert.equal(args.records[0].values.area,'12.3')
+   return Response.json({count:1})
+  }
+  return Response.json(url.includes('entity_type?')?[{id:1,type_key:'city'}]:[])
+ }
+ const input={source:'wikipedia',rows:[{id:'Q1',title:'Test',hu:'Test',en:'',url:'https://hu.wikipedia.org/wiki/Test',fields:{Area:'12,3'}}],
+  type:'1',selected:[0],mappings:[{mode:'column',field:'Area',name:'area',type:'numeric'}]}
+ const run=(mode,admin='a')=>reviewImport(input,mode,{SUPABASE_SECRET_KEY:'test'},request,admin)
+ input.revision=(await run(false)).revision
+ input.approval=(await run('plan')).token
+ await assert.rejects(run(true,'b'),/Review/)
+ input.rows[0].fields.Area='12,4'
+ await assert.rejects(run(true),/Review/)
+ assert.equal(commits,0)
+ input.rows[0].fields.Area='12,3'
+ assert.deepEqual(await run(true),{count:1})
+ assert.equal(commits,1)
+})

@@ -9,13 +9,39 @@
 #builder label{display:grid;gap:4px}textarea{width:100%;padding:12px;background:#152039;color:#e3edff;border-radius:10px;font:14px/1.6 monospace}
 main{overflow:auto;max-height:65vh}table{width:100%;border-collapse:collapse;background:white}td,th{text-align:left;padding:12px;border-bottom:1px solid #dde4ee;max-width:420px;overflow-wrap:anywhere}th{position:sticky;top:0;background:#e9edfa}
 @media(max-width:680px){.rule{display:grid;grid-template-columns:1fr auto}.rule>*{width:100%}}
+article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-width:621px){article{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#duplicates{background:white;border:1px solid #dfe4ec;border-radius:12px;padding:14px}summary{cursor:pointer;font-weight:600}#duplicates ul{max-height:14rem;overflow:auto}#review .bar{flex-wrap:wrap}#all{background:#e2e7fb;color:#263591}#status{font-weight:600}
+#columns{width:100%;max-height:18rem;overflow:auto;background:white;border-radius:12px;padding:12px}#columns label{display:block;padding:6px;overflow-wrap:anywhere}#extract{max-width:100%}
+#mapper{background:white;border:1px solid #dfe4ec;border-radius:14px;padding:16px;margin:12px 0}
+#mapper .mapping{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:8px;align-items:center;margin:10px 0}
+.mapping>*{min-width:0;overflow-wrap:anywhere}.mapping small{display:block}
+#mapper pre{overflow:auto;max-height:300px;padding:14px;background:#152039;color:#e3edff;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+#mapper button{margin:8px 0}#mapper details{margin:10px 0}#mapper .scroll{overflow:auto;max-height:300px}
+@media(max-width:720px){#mapper .mapping{grid-template-columns:1fr 1fr}.mapping strong{grid-column:1/-1}}
 </style>
-<header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">TMDB · Movies</option><option value="countries">REST Countries · Geography</option><option value="wikidata">Wikidata · Query builder</option></select></header>
+<header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select></header>
 <h1>Import movie titles</h1>
-<p>Search by English or Hungarian title. Check both spellings before adding a movie to the local review queue.</p>
-<form><input aria-label="Movie title" placeholder="Try Son of Saul" required maxlength="160"><button>Search TMDB</button></form>
+<p>Search by English or Hungarian title and preview matches before importing.</p>
+<label id="local" hidden><input type="checkbox" id="csv"> Use local CSV review instead of Supabase</label><form><input aria-label="Movie title" placeholder="Try Son of Saul" required maxlength="160"><button>Search TMDB</button></form>
+<div id="wikiOptions" class="bar" hidden><label>Extract <select id="extract">
+<option value="subject">Article or category members</option>
+<option value="list">List or table entries</option>
+<option value="links">Article and all linked articles</option>
+</select></label><div id="columns" hidden></div></div>
 <div id="builder" hidden></div><p id="status" role="status">TMDB may return the original title when a translation is missing.</p>
+<div id="review" hidden>
+<details id="duplicates"><summary></summary><ul></ul></details>
+<div class="bar"><label>Import as <select id="type"></select></label><span>Supabase · Needs review · Missing translations reuse the available name</span></div>
+</div>
+<div id="mapper" hidden>
+<details><summary>Source data and quiz_item fields</summary><div class="scroll"><table id="samples"></table></div></details>
+<div id="mapping"></div>
+<button id="plan" hidden>Review changes and SQL</button>
+<div id="approval" hidden><h3>Import plan</h3><div id="summary"></div>
+<pre id="ddl"></pre><details><summary>Mapped values · first five selected rows</summary><pre id="payload"></pre></details>
+<label><input type="checkbox" id="approve"> I approve this mapping and the schema changes shown above.</label></div>
+</div>
 <main></main>
-<section><span id="count">0 selected</span><button id="save" disabled>Add to review</button></section>
+<section><button id="all" hidden>Select all</button><span id="count">0 selected</span><button id="save" disabled>Add to review</button></section>
 <footer>Credits · <a href="https://restcountries.com/">REST Countries</a> · <a href="https://www.themoviedb.org/">The Movie Database</a><br>This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 <script type="module" src="/ui.js"></script></html>

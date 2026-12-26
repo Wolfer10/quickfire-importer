@@ -1,3 +1,5 @@
+import {reviewImport,ImportError,schemaRPC} from './imports.mjs'
+import {wikipedia,WikipediaInputError} from './wikipedia.mjs'
 import {search} from './movies.mjs'
 import {tableView} from './tables.mjs'
 import {dashboard} from './dashboard.mjs'
@@ -17,6 +19,7 @@ export default async function handler(req,res){
  res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')
  if(req.method==='OPTIONS')return res.status(204).end()
  if(req.method!=='POST')return fail(405,'POST required')
+ let administrator
  const auth=req.headers.authorization||''
  if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')
  try{
@@ -24,22 +27,27 @@ export default async function handler(req,res){
      headers:{apikey:'sb_publishable_6FRN_Gm0KmZBM_myI7RUCA_dAKA16oC',Authorization:auth},redirect:'error',signal:AbortSignal.timeout(10000)})
    if(!result.ok)return fail(401,'Invalid session.')
    const user=await result.json()
+   administrator=user.id
    const email=user.email?.toLowerCase()
    if(!user.email_confirmed_at||user.app_metadata?.quickfire_role!=='admin'||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
      return fail(403,'This account needs the Quickfire admin role in Supabase.')
  }catch{return fail(503,'Cannot verify session.')}
  try{
    const {route,input}=req.body||{}
-   if(!input||typeof input!=='object'||JSON.stringify(input).length>64000)return fail(400,'Invalid input')
+   if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
      return res.json(route==='/tables'?await tableView(input.table):await dashboard())
    }
+   if(route==='/catalog')return res.json({catalog:await schemaRPC('qf_catalog',{})})
+   if(['/preview','/plan','/confirm'].includes(route))return res.json(await reviewImport(input,route==='/plan'?'plan':route==='/confirm',process.env,fetch,administrator))
    if(route!=='/search')return fail(404,'Preview only')
+   if(input.source==='wikipedia')return res.json(await wikipedia(input))
    if(input.source==='wikidata')return res.json(input.category?await actors(input.category):await runQuery(input.q))
    if(typeof input.q!=='string'||!input.q.trim()||input.q.length>160)return fail(400,'Enter a search term.')
    if(input.source==='countries'&&process.env.RESTCOUNTRIES_API_KEY)return res.json(await lookupCountries(input.q))
    if(input.source==='movies'&&process.env.TMDB_READ_TOKEN)return res.json(await search(input.q))
    return fail(503,'Configure the provider key in GitHub Actions.')
- }catch{return fail(502,'Provider request failed. Check the query, API configuration and service limits.')}
+ }catch(error){if(error instanceof ImportError||error instanceof WikipediaInputError)return fail(400,error.message)
+   return fail(502,'Provider request failed. Check the query, API configuration and service limits.')}
 }

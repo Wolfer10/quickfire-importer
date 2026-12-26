@@ -1,11 +1,20 @@
+import {schemaRPC} from './imports.mjs'
 import schema from './schema.mjs'
 import {readFile} from 'node:fs/promises'
 import {dashboard} from './dashboard.mjs'
 let snapshot
 export async function tableView(table,env=process.env,request=fetch){
+ if(table!==undefined&&(typeof table!=='string'||(!Object.hasOwn(schema,table)&&!/^qf_ref_[a-z0-9_]+$/.test(table))))throw Error('Unknown quiz table')
  const key=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY
  if(!key)snapshot??=JSON.parse(await readFile(new URL('tables-snapshot.json',import.meta.url),'utf8'))
  const {tables,date}=key?{tables:Object.fromEntries(Object.entries(schema).map(([name,columns])=>[name,{columns}]))}:snapshot
+ if(key){
+  const catalog=await schemaRPC('qf_catalog',{},env,request)
+  for(const [name,fields] of Object.entries(catalog?.tables||{})){
+   if(Object.hasOwn(tables,name)||/^qf_ref_[a-z0-9_]+$/.test(name))
+    tables[name]={columns:[...new Set([...(tables[name]?.columns||[]),...Object.keys(fields)])]}
+  }
+ }
  if(table===undefined){
    const names=key?(await dashboard(env,request)).rows.map(([id,hu,en])=>[id,hu,en]):
      tables.quiz_item.rows.map(row=>[row[0],row[3],row[4]])

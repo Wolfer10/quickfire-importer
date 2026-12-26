@@ -1,0 +1,137 @@
+import {createHash} from 'node:crypto'
+
+export class ImportError extends Error {}
+const normalize=value=>value.trim().normalize('NFC').replace(/\s+/g,' ').toLowerCase()
+
+function candidate(source,row){
+ const id=String(row.id)
+ let stable_key,source_url
+ if(source==='movies'&&/^\d+$/.test(id)){
+  stable_key='TMDB-'+id
+  source_url='https://www.themoviedb.org/movie/'+id
+ }else if(source==='countries'&&/^[A-Z]{2}$/.test(id)){
+  stable_key='RC-'+id
+  source_url='https://api.restcountries.com/countries/v5/codes.alpha_2/'+id
+ }else if(source==='wikipedia'&&/^(Q\d+|wiki:[a-z0-9-]+:\d+)$/.test(id)&&
+          /^https:\/\/[a-z0-9-]+\.wikipedia\.org\/wiki\/[^\s]+$/.test(row.url)){
+  stable_key='WP-'+id
+  source_url=row.url
+ }else throw new ImportError('Invalid source record.')
+ const title=source==='wikipedia'?row.title:''
+ if(![row.en,row.hu,title].every(s=>typeof s==='string'&&s.length<=512)||source_url.length>4096)
+  throw new ImportError('Invalid name or source URL.')
+ const name_hu=row.hu.trim()||row.en.trim()||title.trim()
+ const name_en=row.en.trim()||name_hu
+ if(!name_hu)throw new ImportError('A name is required.')
+ return {stable_key,name_hu,name_en,source_url,source_note:source+' · '+id,
+  accepted_names:[...new Set([name_hu,name_en,title.trim()].filter(Boolean))],verification:'human_review'}
+}
+
+function keys(row){
+ const names=[row.name_hu,row.name_en,...(row.accepted_names||[])]
+ return ['key:'+row.stable_key,...(row.source_url?['url:'+row.source_url]:[]),
+  ...names.filter(s=>typeof s==='string'&&s.trim()).map(s=>'name:'+normalize(s))]
+}
+
+export async function reviewImport(input,commit,env=process.env,request=fetch,administrator='local'){
+ const key=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY
+ if(!key)throw new ImportError('Configure the server Supabase key to compare and import.')
+ if(!Array.isArray(input.rows)||!input.rows.length||input.rows.length>10000)
+  throw new ImportError('Preview between 1 and 10,000 entries.')
+ const rows=input.rows.map(row=>candidate(input.source,row))
+ const headers={apikey:key,'Content-Type':'application/json'}
+ if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
+ const signal=AbortSignal.timeout(45000)
+ async function db(path,body){
+  const options={headers,signal,redirect:'error'}
+  if(body)Object.assign(options,{method:'POST',body:JSON.stringify(body),headers:{...headers,Prefer:'return=minimal'}})
+  const response=await request('https://yspgqxdtgcrtfyzgbxxq.supabase.co/rest/v1/'+path,options)
+  if(!response.ok)throw new ImportError('Supabase returned '+response.status+'. Check permissions and constraints, then refresh the preview.')
+  if(!body)return response.json()
+ }
+ const types=await db('entity_type?select=id,type_key&order=type_key')
+ if(!types.length)throw new ImportError('No entity types available.')
+ const index=new Map()
+ let last=0
+ for(;;){
+  const page=await db('quiz_item?select=id,stable_key,name_hu,name_en,source_url,accepted_names&order=id.asc&limit=1000&id=gt.'+last)
+  if(!page.length)break
+  for(const item of page){
+   for(const k of keys(item))index.set(k,'#'+item.id+' '+(item.name_hu||item.name_en))
+  }
+  if(!(page.at(-1).id>last))throw new ImportError('Incomplete database scan.')
+  last=page.at(-1).id
+ }
+ const duplicates=[],fresh=[]
+ rows.forEach((row,i)=>{
+  const tokens=keys(row)
+  const match=tokens.find(k=>index.has(k))
+  if(match)duplicates.push({i,match:index.get(match),reason:match.split(':')[0]})
+  else{
+   fresh.push(i)
+   for(const k of tokens)index.set(k,'Incoming row '+(i+1)+' · '+row.name_hu)
+  }
+ })
+ const revision=createHash('sha256').update(JSON.stringify({rows,fresh,types})).digest('hex')
+ if(!commit)return {types,duplicates,fresh,revision,samples: fresh.slice(0,5).map(i=>rows[i])}
+ if(input.revision!==revision)throw new ImportError('Preview changed. Run the preview again before confirming.')
+ const allowed=new Set(fresh)
+ const selected=input.selected
+ const type=types.find(t=>String(t.id)===input.type)
+ if(!type||!Array.isArray(selected)||!selected.length||selected.some(i=>!allowed.delete(i)))
+  throw new ImportError('Select a valid entity type and new entries.')
+ if(input.mappings?.length){
+  if(!Array.isArray(input.mappings)||input.mappings.length>64)throw new ImportError('Choose up to 64 fields.')
+  return mapped(input,type.type_key,rows,commit==='plan',administrator,env,request)
+ }
+ if(commit==='plan'||input.approval)throw new ImportError('Missing mappings.')
+ await db('quiz_item',selected.map(i=>({...rows[i],entity_type_id:type.id})))
+ return {count:selected.length}
+}
+
+import {convert,fieldTypes} from './mapping.mjs'
+
+export async function schemaRPC(name,args,env=process.env,request=fetch){
+ const key=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY
+ if(!key)throw new ImportError('Missing Supabase server key.')
+ const headers={apikey:key,'Content-Type':'application/json'}
+ if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
+ const res=await request('https://yspgqxdtgcrtfyzgbxxq.supabase.co/rest/v1/rpc/'+name,{
+  method:'POST',headers,body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(45000)})
+ if(res.status===404&&name==='qf_catalog')return null
+ if(!res.ok)throw new ImportError('Schema operation failed ('+res.status+'). Check the migration, field types, required columns and constraints. Refresh before retrying.')
+ return res.json()
+}
+
+async function mapped(input,entity,rows,planning,administrator,env,request){
+ const catalog=await schemaRPC('qf_catalog',{},env,request)
+ if(!catalog)throw new ImportError('Install the Quickfire import migration in Supabase first.')
+ const mappings=input.mappings.map(({mode,field,name,type})=>{
+  if(typeof field!=='string'||!field||field.length>256||!fieldTypes.includes(type)||
+    typeof name!=='string'||!/^[a-z][a-z0-9_]{0,39}$/.test(name)||name.endsWith('_id')||
+    !['column','lookup','attribute','fact'].includes(mode))throw new ImportError('Invalid field mapping. Use lowercase names with underscores.')
+  if(mode==='lookup')type='text'
+  const kind=type==='boolean'||type==='date'?type:type.includes('int')?'integer':
+    ['numeric','real','double precision'].includes(type)?'decimal':'text'
+  if(mode==='fact'&&catalog.predicates[name]!==kind)throw new ImportError('Choose an existing '+kind+' predicate for '+field+'.')
+  if(['column','lookup'].includes(mode)&&!catalog.tables[entity]?.item_id)throw new ImportError('No supported detail table for '+entity+'. Use attributes or facts.')
+  return {mode,field,name,type,kind}
+ })
+ if(new Set(mappings.map(m=>m.name)).size!==mappings.length)throw new ImportError('Each destination must be unique.')
+ const records=input.selected.map(i=>{
+  const values={}
+  for(const {field,name,type} of mappings){
+   const fields=input.rows[i].fields||{}
+   try{values[name]=convert(Object.hasOwn(fields,field)?fields[field]:null,type)}
+   catch(error){throw new ImportError(rows[i].name_hu+' · '+field+' · '+error.message)}
+  }
+  return {base:rows[i],values}
+ })
+ for(const m of mappings)if(!records.some(r=>r.values[m.name]!=null))throw new ImportError('No selected values for '+m.field+'. Ignore this field.')
+ const args={entity,provider:input.source,mappings,records,administrator}
+ const statements=await schemaRPC('qf_import',args,env,request)
+ const token=createHash('sha256').update(JSON.stringify([args,statements])).digest('hex')
+ if(planning)return {statements,token,samples:records.slice(0,5),mappings}
+ if(input.approval!==token)throw new ImportError('The import or schema changed. Review the SQL again.')
+ return schemaRPC('qf_import',{...args,approved:statements},env,request)
+}

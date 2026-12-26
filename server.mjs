@@ -1,3 +1,5 @@
+import {reviewImport,ImportError,schemaRPC} from './imports.mjs'
+import {wikipedia} from './wikipedia.mjs'
 import {answerFile} from './quiz-paths.mjs'
 import {tableView} from './tables.mjs'
 import {dashboard} from './dashboard.mjs'
@@ -62,7 +64,7 @@ export const server=createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
   try{
     if(req.headers.host!==host) throw Error('Invalid host')
-    if(req.method==='GET' && ['/','/ui.js','/query.mjs','/builder.mjs','/sources.mjs','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(req.url)){
+    if(req.method==='GET' && ['/','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(req.url)){
       const html=req.url==='/'||req.url.endsWith('.html')
       res.setHeader('Content-Type',html?'text/html; charset=utf-8':'text/javascript; charset=utf-8')
       return res.end(await readFile(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)))
@@ -71,10 +73,16 @@ export const server=createServer(async(req,res)=>{
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json') throw Error('Invalid request')
     let body=''
     req.setEncoding('utf8')
-    for await(const part of req){body+=part;if(body.length>64000)throw Error('Request too large')}
+    for await(const part of req){body+=part;if(body.length>(['/preview','/plan','/confirm'].includes(req.url)?4000000:64000))throw Error('Request too large')}
     if(req.url==='/database')return res.end(JSON.stringify(await dashboard()))
     const input=JSON.parse(body)
     if(req.url==='/tables')return res.end(JSON.stringify(await tableView(input.table)))
+    if(req.url==='/catalog')return res.end(JSON.stringify({catalog:await schemaRPC('qf_catalog',{})}))
+    if(['/preview','/plan','/confirm'].includes(req.url))return res.end(JSON.stringify(await reviewImport(input,req.url==='/plan'?'plan':req.url==='/confirm')))
+    if(input.source==='wikipedia'){
+      if(req.url!=='/search')throw Error('Use the preview and confirmation flow.')
+      return res.end(JSON.stringify(await wikipedia(input)))
+    }
     if(input.source==='wikidata'){
       if(req.url!=='/search')throw Error('Wikidata is preview only.')
       if(input.category)return res.end(JSON.stringify(await actors(input.category)))
