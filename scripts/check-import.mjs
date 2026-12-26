@@ -27,6 +27,26 @@ maps[0].name='county'
 const plan=await call()
 assert.equal(plan.length,6)
 await assert.rejects(call([]),/Schema changed/)
+// Simulate the project's trigger resolving an unqualified predicate relation.
+await db.exec(`create function validate_fact() returns trigger language plpgsql as $$
+begin
+ perform 1 from predicate where id=new.predicate_id;
+ if not found then raise exception 'Unknown predicate'; end if;
+ return new;
+end $$;
+create trigger validate_fact before insert on public.fact for each row execute function validate_fact();`)
+await assert.rejects(call(plan),{code:'42P01',message:'relation "predicate" does not exist'})
+assert.equal((await db.query('select * from public.quiz_item')).rows.length,0)
+const fix=fs.readFileSync('supabase/migrations/202610120002_import_trigger_path.sql','utf8')
+await db.exec('grant create on schema public to authenticated')
+await assert.rejects(db.exec(fix),/Unsafe public schema/)
+await db.exec('revoke create on schema public from authenticated')
+await db.exec(fix)
+await db.exec(fix)
+await db.exec('set role authenticated')
+await assert.rejects(call(),/permission denied/)
+await db.exec('reset role')
+assert.deepEqual(await call(),plan)
 rows.push(rows[0])
 await assert.rejects(call(plan),/duplicate key/)
 assert.equal((await db.query("select to_regclass('public.qf_ref_county') as t")).rows[0].t,null)
