@@ -107,8 +107,9 @@ const paginate=makePager(index=>{
  render()
  if(grid.getBoundingClientRect().top<0)grid.scrollIntoView({block:'start'})
 })
+let cacheVersion
 async function read(table){
- const res=await fetch('/tables',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({table})})
+ const res=await fetch('/tables',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({table,cacheVersion})})
  const data=await res.json().catch(()=>{throw Error('The server did not return table data.')})
  if(!res.ok)throw Error(data.error||'Unable to load table data.')
  return data
@@ -317,8 +318,8 @@ async function openTable(name){
   try{sessionStorage.setItem('quickfire-last-table',name)}catch{}
   $('.tools').inert=false
   $('nav').hidden=records.length<=10
-  const time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
-  loadState('loaded',databaseLabel+' · Loaded '+time)
+  const time=new Date(data.cache?.time??Date.now()).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+  loadState('loaded',databaseLabel+(data.cache?.hit?' · Cached ':' · Loaded ')+time)
  }catch(e){
   if(id!==requestID)return
   pendingReceipt(name,true)
@@ -332,8 +333,12 @@ async function openTable(name){
   if(id===requestID){loadingTable='';menu()}
  }
 }
-async function refresh(){
+let refreshID
+async function refresh(renew=false){
+ cacheVersion=window.tableVersion?.(renew)
+ $('#inspect').close()
  const id=++requestID
+ refreshID=id
  $('#refresh').disabled=true
  $('.layout').inert=true
  pendingReceipt(selected||query.get('table'))
@@ -365,14 +370,18 @@ async function refresh(){
   const current=$('aside [aria-pressed=true]')
   if(current)$('aside').scrollTop+=current.getBoundingClientRect().top-$('aside').getBoundingClientRect().top
  }catch(e){
+  if(id!==refreshID)return
   $('.layout').hidden=true
   pendingReceipt(selected||query.get('table'),true)
   loadState('error','Tables unavailable. '+e.message+' Use Refresh to try again.')
- }finally{$('#refresh').disabled=false;$('.layout').inert=false}
+ }finally{if(id===refreshID){$('#refresh').disabled=false;$('.layout').inert=false}}
 }
-$('#recover').onclick=()=>openTable(selected)
+$('#recover').onclick=()=>refresh(true)
 window.addEventListener('pageshow',event=>{if(event.persisted)refresh()})
-$('#refresh').onclick=refresh
+$('#refresh').onclick=()=>refresh(true)
+window.addEventListener('storage',event=>{
+ if(event.key==='quickfire-table-version'&&event.newValue!==cacheVersion)refresh()
+})
 $('#filter').oninput=$('#empty').onchange=menu
 search.oninput=reset
 scope.onchange=()=>{

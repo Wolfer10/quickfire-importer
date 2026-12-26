@@ -1,7 +1,7 @@
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia,WikipediaInputError} from './wikipedia.mjs'
 import {search} from './movies.mjs'
-import {tableView} from './tables.mjs'
+import {tableCache} from './table-cache.mjs'
 import {dashboard} from './dashboard.mjs'
 import {actors} from './actors.mjs'
 import {runQuery} from './wikidata.mjs'
@@ -32,12 +32,12 @@ export default async function handler(req,res){
    if(!user.email_confirmed_at||user.app_metadata?.quickfire_role!=='admin'||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
      return fail(403,'This account needs the Quickfire admin role in Supabase.')
  }catch{return fail(503,'Cannot verify session.')}
+ const {route,input}=req.body||{}
  try{
-   const {route,input}=req.body||{}
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
-     return res.json(route==='/tables'?await tableView(input.table):await dashboard())
+     return res.json(route==='/tables'?await tableCache.read(input,administrator):await dashboard())
    }
    if(['/history','/unlogged','/review-reversal','/revert'].includes(route))
      return res.json(await historyRequest(route,input,administrator))
@@ -52,4 +52,5 @@ export default async function handler(req,res){
    return fail(503,'Configure the provider key in GitHub Actions.')
  }catch(error){if(error instanceof ImportError||error instanceof WikipediaInputError)return fail(400,error.message)
    return fail(502,'Provider request failed. Check the query, API configuration and service limits.')}
+ finally{if(route==='/confirm'||route==='/revert')tableCache.clear()}
 }

@@ -1,7 +1,7 @@
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia} from './wikipedia.mjs'
 import {answerFile} from './quiz-paths.mjs'
-import {tableView} from './tables.mjs'
+import {tableCache} from './table-cache.mjs'
 import {dashboard} from './dashboard.mjs'
 import {actors} from './actors.mjs'
 import {runQuery} from './wikidata.mjs'
@@ -79,7 +79,7 @@ export const server=createServer(async(req,res)=>{
     const input=JSON.parse(body)
     if(['/history','/unlogged','/review-reversal','/revert'].includes(req.url))
       return res.end(JSON.stringify(await historyRequest(req.url,input,'local')))
-    if(req.url==='/tables')return res.end(JSON.stringify(await tableView(input.table)))
+    if(req.url==='/tables')return res.end(JSON.stringify(await tableCache.read(input,'local')))
     if(req.url==='/catalog')return res.end(JSON.stringify(await catalogResponse()))
     if(['/preview','/plan','/confirm'].includes(req.url))return res.end(JSON.stringify(await reviewImport(input,req.url==='/plan'?'plan':req.url==='/confirm')))
     if(input.source==='wikipedia'){
@@ -100,6 +100,7 @@ export const server=createServer(async(req,res)=>{
       return res.end(JSON.stringify(await save(input.rows,input.source==='countries')))
     throw Error('Invalid request')
   }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}
+  finally{if(req.url==='/confirm'||req.url==='/revert')tableCache.clear()}
 })
 if(process.argv[1]===fileURLToPath(import.meta.url)) server.listen(4317,'127.0.0.1',()=>console.log('http://'+host))
 

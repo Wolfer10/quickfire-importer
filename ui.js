@@ -343,6 +343,7 @@ save.onclick=()=>{
    stage(3)
    throw Error(error.message+' Verify the database and preview again before retrying.')
   }
+  window.tableVersion?.(true)
   const tables=destinations(payload.mappings)
   const url=new URL('./tables.html',location.href)
   url.searchParams.set('table',tables[0])

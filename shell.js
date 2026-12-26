@@ -18,3 +18,15 @@
  document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false})
  menu.onkeydown=event=>{if(event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus()}}
 }
+
+// Share only an opaque version across tabs, never the table data.
+window.tableVersion=(renew=false)=>{
+ try{
+  const key='quickfire-table-version'
+  const previous=localStorage.getItem(key)
+  if(previous&&!renew)return previous
+  const version=crypto.randomUUID()
+  localStorage.setItem(key,version)
+  return version
+ }catch{return undefined}
+}

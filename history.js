@@ -163,6 +163,7 @@ $('remove').onclick=()=>{
  closeReview()
  run('Rechecking the batch and applying the reversal…',async()=>{
   const result=await request('/revert',payload)
+  window.tableVersion?.(true)
   const message='Removed '+result.count+' entries from import #'+payload.batch+'.'
   try{await load()}catch{statusLine.textContent=message+' Refresh history to see the audit entry.';return}
   statusLine.textContent=message+' The reversal is recorded in the audit trail.'

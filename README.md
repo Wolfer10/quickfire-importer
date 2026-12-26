@@ -38,6 +38,10 @@ Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored
 
 Quickfire opens on **Tables** and remembers the last table loaded in the current tab. **More** contains import history, the answer bank, Supabase and hosted sign-out. Tap any row to inspect every field, including hidden columns and missing values. The status shows the current operation or the last completed load time. Use **Retry loading** if a table fails. A link such as [city](https://wolfer10.github.io/quickfire-importer/tables.html?table=city) opens the selected table. Use **Change table** on phones or the searchable table list on larger screens. Live counts appear as tables are opened.
 
+The table browser caches successful reads for up to 60 seconds per API instance and administrator. The server keeps up to 32 entries with a 16 MiB serialized size budget. **Cached** shows the original read time. Supabase changes from other devices can take until the next uncached read to appear. Select **Refresh** to bypass the cache.
+
+A successful import or reversal changes the cache version for this browser. Open table tabs reload, and the post-import redirect reads the new data. Only an opaque version is stored in local storage. Browsers without local storage bypass caching. Duplicate checks, schema planning, writes and reversal reviews always use live database requests.
+
 **Refresh** reloads names, tables, columns and rows. The [import catalog](supabase/migrations/202610120001_import.sql) supplies the current fields and types for supported detail and lookup tables, even when empty. Without it the browser uses the built-in quiz schema. Saved source labels under the column headings describe the latest mapping for each provider and field. They do not establish the source of each individual row.
 
 Choose **Columns** to hide fields and **Show all columns** to restore them. Search visible fields or choose a single column. Click a heading to sort ascending, descending or return to database order. Sorting and searching cover all loaded pages. Linked item names appear with their IDs. These controls are read-only.
