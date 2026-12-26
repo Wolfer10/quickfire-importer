@@ -19,16 +19,14 @@ export default async function handler(req,res){
  if(req.method!=='POST')return fail(405,'POST required')
  const auth=req.headers.authorization||''
  if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')
- const allowed=(process.env.ADMIN_EMAILS||'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean)
- if(!allowed.length)return fail(403,'Set ADMIN_EMAILS in the github-pages environment.')
  try{
    const result=await fetch('https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/user',{
      headers:{apikey:'sb_publishable_6FRN_Gm0KmZBM_myI7RUCA_dAKA16oC',Authorization:auth},redirect:'error',signal:AbortSignal.timeout(10000)})
    if(!result.ok)return fail(401,'Invalid session.')
    const user=await result.json()
    const email=user.email?.toLowerCase()
-   if(!user.email_confirmed_at||!allowed.includes(email)||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
-     return fail(403,'This account is not approved.')
+   if(!user.email_confirmed_at||user.app_metadata?.quickfire_role!=='admin'||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
+     return fail(403,'This account needs the Quickfire admin role in Supabase.')
  }catch{return fail(503,'Cannot verify session.')}
  try{
    const {route,input}=req.body||{}

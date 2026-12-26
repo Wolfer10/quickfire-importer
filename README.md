@@ -39,7 +39,7 @@ The site is readable by anyone who can reach Pages. Supabase Auth protects the A
 
 1. In GitHub Settings → Pages select GitHub Actions. A private repository requires a plan with Pages support. Keep the repo private.
 2. In Vercel create a standalone empty project (Other preset, root directory, no custom build command). You can also run npx vercel link from a new empty directory and create a project there. Get its projectId and orgId from .vercel/project.json and a scoped token from https://vercel.com/account/tokens. Use the stable production vercel.app domain.
-3. In the github-pages environment set VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID. Add ADMIN_EMAILS as a secret with comma-separated approved Google emails. Empty lists deny all API access. Enable Google under Supabase Authentication → Providers. Add https://wolfer10.github.io/quickfire-importer/ to Supabase redirect URLs and https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/callback to Google OAuth redirect URIs.
+3. In the github-pages environment set VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID. Enable Google under Supabase Authentication → Providers. Add https://wolfer10.github.io/quickfire-importer/ to Supabase redirect URLs and https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/callback to Google OAuth redirect URIs.
 4. Add TMDB_READ_TOKEN, RESTCOUNTRIES_API_KEY and SUPABASE_SECRET_KEY for their respective features. Use the secret key for the existing quiz project only. The key has elevated access and must stay server-side. Do not add these as variables, commit .env files or paste secrets into chat.
 5. Under Variables add API_ORIGIN equal to your production origin, for example https://your-project.vercel.app without a trailing slash. This is public. Production must allow the browser to reach the authenticated handler.
 6. Run Deploy Quickfire from Actions on main. Before API_ORIGIN is configured only tests run. Rerun after changing secrets. Later pushes to main deploy automatically. The site uses https://wolfer10.github.io/quickfire-importer/ and only accepts this Pages origin. Update the workflow if switching domains.
@@ -51,4 +51,17 @@ Deploy Quickfire runs tests and checks both build outputs on pull requests and p
 
 ### Environment settings
 
-Use Settings → Environments → github-pages for the Vercel credentials, ADMIN_EMAILS and provider secrets. Set API_ORIGIN as an environment variable or repository variable. The API origin and Supabase publishable key are public. The github-pages job publishes the validated artifact without receiving backend secrets.
+Use Settings → Environments → github-pages for the Vercel credentials and provider secrets. Set API_ORIGIN as an environment variable or repository variable. The API origin and Supabase publishable key are public. The github-pages job publishes the validated artifact without receiving backend secrets.
+
+## Quickfire admin access
+
+Sign in with Google on the hosted site. A new account has no privileges. Verify the intended account under Supabase Authentication → Users and copy its UUID. In the Supabase SQL Editor, replace the placeholder with that UUID and run the following for that account only.
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"quickfire_role":"admin"}'::jsonb
+where id = 'REPLACE_WITH_VERIFIED_UUID'::uuid and email_confirmed_at is not null
+returning id;
+```
+
+Reload the site. To revoke access, use the same UUID with UPDATE auth.users SET raw_app_meta_data = raw_app_meta_data - 'quickfire_role' WHERE id = 'REPLACE_WITH_VERIFIED_UUID'::uuid. The API checks the current Supabase user on each request. Never assign roles through user-editable metadata.

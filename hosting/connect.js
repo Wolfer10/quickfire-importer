@@ -19,7 +19,7 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  const {data:{session}}=await authClient.auth.getSession()
  if(!session){
    sessionStorage.setItem('quickfire-return',location.pathname)
-   login('Use an approved Google account.')
+   login('Sign in with Google. Dashboard access requires admin approval.')
    return
  }
  const previous=sessionStorage.getItem('quickfire-return')
@@ -32,6 +32,14 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  out.textContent='Sign out'
  out.onclick=async()=>{await authClient.auth.signOut({scope:'local'});location.replace(home)}
  document.querySelector('header').append(out)
+ const {data,error}=await authClient.auth.getUser()
+ if(error||data.user?.app_metadata?.quickfire_role!=='admin'){
+   const message=document.createElement('p')
+   message.textContent=error?'Unable to verify your account. Sign in again.':'Signed in. Ask the administrator to approve your Supabase account, then reload this page.'
+   document.querySelector('header').after(message)
+   document.querySelectorAll('main,form,section,nav,#builder,.tools,.layout,#stats,#info,#status,header select').forEach(el=>el.hidden=true)
+   return
+ }
  resolve()
 }))
 window.callImporter=async(route,options)=>{
