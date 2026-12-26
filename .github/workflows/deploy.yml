@@ -76,6 +76,8 @@ jobs:
             exit 1
           fi
   deploy-api:
+    outputs:
+      artifact: ${{ steps.bundle.outputs.name }}
     environment: "github-pages"
     needs: configuration
     if: needs.configuration.outputs.ready == 'true'
@@ -94,6 +96,19 @@ jobs:
         run: |
           npx --yes esbuild@0.25.12 _backend/hosted.mjs --platform=node --format=esm --bundle --outfile=_backend/api/index.js
           node hosting/check.mjs
+      - name: Verify configured Supabase key can read quiz items
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const key = process.env.SUPABASE_SECRET_KEY
+          if (!key) process.exit(0)
+          const headers = {apikey: key}
+          if (!key.startsWith('sb_secret_')) headers.Authorization = 'Bearer ' + key
+          const res = await fetch('https://yspgqxdtgcrtfyzgbxxq.supabase.co/rest/v1/quiz_item?select=id,entity_type(type_key)&limit=1', {headers,redirect:'error',signal:AbortSignal.timeout(15000)})
+          if (!res.ok || !(await res.json()).length) throw Error('Quiz read failed (HTTP ' + res.status + ')')
+          console.log('Supabase quiz read verified')
+          JS
       - run: npm install --global vercel@69.10.0
       - name: Deploy Supabase-authenticated API
         working-directory: _backend
@@ -120,8 +135,11 @@ jobs:
           echo "Anonymous API status $status"
           test "$status" = 401
       - run: node hosting/check.mjs
+      - id: bundle
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ steps.bundle.outputs.name }}
           path: _site
   pages:
     needs: deploy-api
@@ -136,3 +154,5 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
+        with:
+          artifact_name: ${{ needs.deploy-api.outputs.artifact }}
