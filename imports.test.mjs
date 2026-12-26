@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {wikipedia} from './wikipedia.mjs'
-import {reviewImport} from './imports.mjs'
+import {reviewImport,schemaRPC} from './imports.mjs'
 
 const q='https://hu.wikipedia.org/wiki/Kategória:Magyar_színészek'
 test('category URL, continuation and English title',async()=>{
@@ -96,7 +96,8 @@ test('mapped SQL preview is read only and approval binds the selected values and
   if(url.endsWith('qf_catalog'))return Response.json(catalog)
   if(url.endsWith('qf_import')){
    const args=JSON.parse(options.body)
-   if(!args.approved)return Response.json(['ALTER TABLE public.city ADD COLUMN area numeric'])
+   assert.ok(Object.hasOwn(args,'approved'))
+   if(args.approved===null)return Response.json(['ALTER TABLE public.city ADD COLUMN area numeric'])
    commits++
    assert.equal(args.records[0].values.area,'12.3')
    return Response.json({count:1})
@@ -140,4 +141,22 @@ test('Wikipedia suggestions do not map the stable QID to a reserved relationship
   assert.match(name,/^[a-z][a-z0-9_]{0,39}$/)
   assert.ok(!name.endsWith('_id'))
  }
+})
+
+test('RPC 404 identifies the failure stage without exposing row details or retrying writes',async()=>{
+ const env={SUPABASE_SECRET_KEY:'test'}
+ let calls=0
+ const failure=(code,message)=>async()=>{
+  calls++
+  return Response.json({code,message,details:'private row contents'},{status:404})
+ }
+ await assert.rejects(schemaRPC('qf_import',{approved:[]},env,failure('42P01','relation "city" does not exist')),error=>{
+  assert.match(error.message,/confirmed write.*42P01.*Object: city/)
+  assert.doesNotMatch(error.message,/private/)
+  return true
+ })
+ assert.equal(calls,1)
+ await assert.rejects(schemaRPC('qf_import',{approved:null},env,failure('PGRST202','missing')),/SQL review.*PGRST202/)
+ await assert.rejects(schemaRPC('qf_catalog',{},env,failure('42P01','missing')),/catalog.*42P01/)
+ assert.equal(await schemaRPC('qf_catalog',{},env,failure('PGRST202','missing')),null)
 })

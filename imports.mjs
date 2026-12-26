@@ -98,8 +98,29 @@ export async function schemaRPC(name,args,env=process.env,request=fetch){
  if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
  const res=await request('https://yspgqxdtgcrtfyzgbxxq.supabase.co/rest/v1/rpc/'+name,{
   method:'POST',headers,body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(45000)})
- if(res.status===404&&name==='qf_catalog')return null
- if(!res.ok)throw new ImportError('Schema operation failed ('+res.status+'). Check the migration, field types, required columns and constraints. Refresh before retrying.')
+ if(!res.ok){
+  const error=await res.json().catch(()=>null)
+  const code=typeof error?.code==='string'&&/^(PGRST[0-9]{3}|[0-9A-Z]{5})$/.test(error.code)?error.code:''
+  if(res.status===404&&name==='qf_catalog'&&code==='PGRST202')return null
+  const phase=name==='qf_catalog'?'catalog':args.approved==null?'SQL review':'confirmed write'
+  const prefix=name+' · '+phase+' · HTTP '+res.status+(code?' · '+code:'')+'. '
+  // Only surface identifiers from standard PostgreSQL diagnostics. Details can contain row data.
+  const message=typeof error?.message==='string'?error.message:''
+  const object=message.match(/^(?:relation|column|function|operator) "?([a-zA-Z_][a-zA-Z0-9_.]{0,126})["( ]/)?.[1]
+  const reason={
+   PGRST202:'Supabase could not resolve the function signature. Check the installed import migration and reload the PostgREST schema cache.',
+   '42P01':'Missing or inaccessible relation. Check the referenced table and the search path of its triggers.',
+   '42883':'Undefined function or operator. Check the database functions, argument types and trigger dependencies.',
+   '42703':'Unknown database column. Check the destination columns against the live schema.',
+   '42501':'Insufficient database permissions. Check the server role and function grants.',
+   '23502':'A required column is empty. Check the selected values and required detail fields.',
+   '23503':'A referenced record is missing. Check the relationship mapping.',
+   '23505':'A unique value already exists. Preview again to check for duplicates.',
+   '23514':'A database check constraint rejected a value. Check the selected fields and types.',
+   '22P02':'A value does not match the database type. Check the mapped values.'
+  }[code]
+  throw new ImportError(prefix+(reason||'Supabase rejected the request. Check the API and database logs.')+(object?' Object: '+object+'.':''))
+ }
  return res.json()
 }
 
@@ -130,9 +151,14 @@ async function mapped(input,entity,rows,planning,administrator,env,request){
  })
  for(const m of mappings)if(!records.some(r=>r.values[m.name]!=null))throw new ImportError('No selected values for '+m.field+'. Ignore this field.')
  const args={entity,provider:input.source,mappings,records,administrator}
- const statements=await schemaRPC('qf_import',args,env,request)
+ // Use the same named arguments in both phases. Only SQL NULL selects the read-only branch.
+ const statements=await schemaRPC('qf_import',{...args,approved:null},env,request)
+ if(!Array.isArray(statements)||!statements.every(s=>typeof s==='string'))
+  throw new ImportError('Unexpected qf_import preview response. Check the installed migration.')
  const token=createHash('sha256').update(JSON.stringify([args,statements])).digest('hex')
  if(planning)return {statements,token,samples:records.slice(0,5),mappings}
  if(input.approval!==token)throw new ImportError('The import or schema changed. Review the SQL again.')
- return schemaRPC('qf_import',{...args,approved:statements},env,request)
+ const result=await schemaRPC('qf_import',{...args,approved:statements},env,request)
+ if(result?.count!==records.length)throw new ImportError('Unexpected qf_import result. Verify the database before retrying.')
+ return result
 }

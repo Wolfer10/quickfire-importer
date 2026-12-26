@@ -254,7 +254,7 @@ save.onclick=()=>{
    statusLine.scrollIntoView({block:'center'})
   }catch(error){
    invalidate()
-   feedback(error.message+' Refresh the preview to verify database state before retrying.',true)
+   feedback(error.message+(error.message.includes('SQL review')?' The write was not sent.':' Check the database and refresh the preview before retrying.'),true)
    throw error
   }
  })
