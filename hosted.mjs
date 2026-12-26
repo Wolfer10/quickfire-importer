@@ -1,4 +1,4 @@
-import {search} from './server.mjs'
+import {search} from './movies.mjs'
 import {tableView} from './tables.mjs'
 import {dashboard} from './dashboard.mjs'
 import {actors} from './actors.mjs'

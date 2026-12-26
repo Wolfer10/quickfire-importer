@@ -90,6 +90,10 @@ jobs:
       - run: node hosting/build.mjs
         env:
           API_ORIGIN: ${{ vars.API_ORIGIN }}
+      - name: Bundle API for the Vercel Node runtime
+        run: |
+          npx --yes esbuild@0.25.12 _backend/hosted.mjs --platform=node --format=esm --bundle --outfile=_backend/api/index.js
+          node hosting/check.mjs
       - run: npm install --global vercel@69.10.0
       - name: Deploy Supabase-authenticated API
         working-directory: _backend
@@ -113,6 +117,7 @@ jobs:
           API_ORIGIN: ${{ vars.API_ORIGIN }}
         run: |
           status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: https://wolfer10.github.io' -H 'Content-Type: application/json' --data '{}' "${API_ORIGIN%/}/api")
+          echo "Anonymous API status $status"
           test "$status" = 401
       - run: node hosting/check.mjs
       - uses: actions/upload-pages-artifact@v3

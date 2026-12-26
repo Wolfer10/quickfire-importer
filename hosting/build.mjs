@@ -14,7 +14,7 @@ for(const file of ['index.html','database.html','tables.html','database.js','tab
 }
 await copyFile('hosting/connect.js','_site/connect.js')
 await mkdir('_backend/api',{recursive:true})
-for(const file of ['server.mjs','hosted.mjs','actors.mjs','sources.mjs','quiz-paths.mjs','wikidata.mjs','tables.mjs','dashboard.mjs','schema.mjs','countries.mjs'])await copyFile(file,'_backend/'+file)
+for(const file of ['movies.mjs','hosted.mjs','actors.mjs','sources.mjs','quiz-paths.mjs','wikidata.mjs','tables.mjs','dashboard.mjs','schema.mjs','countries.mjs'])await copyFile(file,'_backend/'+file)
 await writeFile('_backend/package.json',JSON.stringify({private:true,type:'module'}))
 await writeFile('_backend/api/index.js',"export {default} from '../hosted.mjs'\n")
 await writeFile('_backend/vercel.json',JSON.stringify({functions:{'api/index.js':{maxDuration:60}},outputDirectory:'public'}))
