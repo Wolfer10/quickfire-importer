@@ -1,28 +1,69 @@
-import {fieldTypes,suggest,describePlan} from './mapping.mjs'
+import {sourceKey,fieldTypes,suggest,describePlan} from './mapping.mjs'
 import {initBuilder} from './builder.mjs'
 const find=s=>document.querySelector(s)
 const form=find('form'),list=find('main'),save=find('#save'),statusLine=find('#status')
 const extract=find('#extract'),columns=find('#columns')
-const picker=find('header select'),builder=find('#builder'),term=form.querySelector('input')
+const picker=find('#provider'),builder=find('#builder'),term=form.querySelector('input')
 const all=find('#all'),type=find('#type'),review=find('#review'),csv=find('#csv')
 const mapper=find('#mapper'),mapping=find('#mapping'),plan=find('#plan'),approve=find('#approve')
-let source,preview,approval
+let source,preview,approval,step=1,running=false
 const local=()=>csv.checked&&!find('#local').hidden
 const entryRows=()=>preview?preview.entries||[]:Array.from(list.children)
 const selected=()=>entryRows().filter(el=>el.querySelector('input').checked)
+const next=find('#next'),back=find('#back'),actions=find('#actions')
+const entity=()=>type.selectedOptions[0]?.text
+const headlines=['Choose a source','Select entries','Check column mappings','Confirm import']
 initBuilder(post)
 
+function duplicateCount(){
+ const count=preview.duplicates.length
+ return count+(count===1?' duplicate':' duplicates')
+}
 function clear(){
  preview=null
- find("#saveHelp").hidden=true
- list.removeAttribute("id")
- find("#changes").hidden=find("#tableNote").hidden=true
- mapper.hidden=mapping.hidden=true
- mapping.replaceChildren()
- invalidate()
+ step=1
+ list.removeAttribute('id')
  list.replaceChildren()
- review.hidden=find('section').hidden=true
+ mapping.replaceChildren()
+ type.replaceChildren()
+ invalidate()
  find('#duplicates').open=false
+}
+function stage(n,scroll=true){
+ step=n
+ const query=source==='wikidata',csvMode=local()
+ find('footer').hidden=source!=='movies'||n!==1
+ find('#approveBox').hidden=n!==4||!approval
+ find('#steps').hidden=query||csvMode
+ for(const [i,el] of [...find('#steps').children].entries()){
+  if(i+1===n)el.setAttribute('aria-current','step')
+  else el.removeAttribute('aria-current')
+  el.classList.toggle('done',i+1<n)
+ }
+ find('h1').textContent=query?'Wikidata query builder':csvMode?'Local CSV review':headlines[n-1]
+ find('#sourceBox').hidden=n!==1
+ review.hidden=n!==2
+ mapping.hidden=n!==3&&!(n===2&&preview&&!preview.fresh.length&&type.value)
+ find('#changes').hidden=n!==3
+ const choosing=(n===2||n===3)&&!!preview?.entries
+ find('#selectionBar').hidden=!choosing
+ find('#tableNote').hidden=!choosing
+ list.hidden=!choosing&&!query&&!csvMode
+ mapper.hidden=n!==4
+ actions.hidden=n===1&&!(csvMode&&list.childElementCount)
+ back.hidden=n===1
+ next.hidden=n!==2||!preview?.fresh.length
+ plan.hidden=n!==3
+ save.hidden=n!==4&&!csvMode
+ statusLine.classList.remove('error')
+ if(n===2)statusLine.textContent=preview.rows.length+' found · '+preview.fresh.length+' new · '+duplicateCount()
+ if(n===3)statusLine.textContent=entity()+' · Open a field to change where it will be saved.'
+ if(n===4)statusLine.textContent='Review the selected data before writing to Supabase.'
+ if(scroll){
+  window.scrollTo(0,0)
+  find('h1').focus({preventScroll:true})
+ }
+ update()
 }
 function configure(){
  resetColumns()
@@ -35,27 +76,24 @@ function configure(){
  find('#wikiOptions').hidden=!wiki
  find('#local').hidden=wiki||query||!!window.callImporter
  form.reset()
+ stage(1,false)
  if(query){
-  find('h1').textContent='Wikidata query builder'
-  find('p').textContent='Combine conditions to find quiz answers. All conditions must match.'
+  find('#intro').textContent='Combine conditions to find quiz answers. All conditions must match.'
   statusLine.textContent='Preview only · No API key required'
   if(find('#template').value.startsWith('hu-'))find('#load').click()
   return
  }
- find('h1').textContent=wiki?'Import from Wikipedia':country?'Import countries':'Import movie titles'
- find('p').textContent=wiki?'Paste an article or category URL. Categories include all direct articles.':
-  local()?'Select entries to add to the local review CSV.':'Search the API and compare the results with your Supabase answer bank.'
+ find('#intro').textContent=wiki?'Paste an article or category URL. For a page of cities, choose List or table entries.':
+  local()?'Select entries to add to your review CSV.':'Search by '+(country?'country name or code.':'English or Hungarian movie title.')
  term.maxLength=wiki?2048:160
- term.placeholder=wiki?'https://hu.wikipedia.org/wiki/Kategória:Magyar_színészek':country?'Try Hungary':'Try Son of Saul'
+ term.placeholder=wiki?'https://hu.wikipedia.org/wiki/…':country?'Try Hungary':'Try Son of Saul'
  term.setAttribute('aria-label',wiki?'Wikipedia URL':country?'Country':'Movie title')
- form.querySelector('button').textContent=local()?'Search':'Preview import'
- statusLine.textContent=local()?'Check both names before saving.':'Nothing is written until you confirm.'
- all.hidden=local()
+ form.querySelector('button').textContent=local()?'Search':'Preview entries'
+ statusLine.textContent=local()?'Check both names before saving.':'We’ll check for duplicates before you choose a type.'
  save.textContent=local()?'Add to review':'Confirm import'
 }
 picker.onchange=configure
 csv.onchange=configure
-configure()
 function resetColumns(){
  columns.replaceChildren()
  columns.hidden=true
@@ -64,11 +102,12 @@ function resetColumns(){
 }
 term.oninput=extract.onchange=()=>{
  clear()
+ stage(1,false)
  resetColumns()
  const scan=source==='wikipedia'&&extract.value==='list'
- if(source==='wikipedia')find('p').textContent=scan?'Choose the column containing the names. Other fields from each row are included for mapping.':'Paste an article or category URL. Categories include all direct articles.'
- form.querySelector('button').textContent=scan?'Find lists':local()?'Search':'Preview import'
- statusLine.textContent=scan?'Choose the column containing the names after scanning.':'Run a new search to refresh results.'
+ if(source==='wikipedia')find('#intro').textContent=scan?'Choose the name column after scanning. Other columns will be available for mapping.':'Paste an article or category URL.'
+ form.querySelector('button').textContent=scan?'Find lists':local()?'Search':'Preview entries'
+ statusLine.textContent=''
 }
 columns.onchange=()=>{clear();updateListCount()}
 function updateListCount(){
@@ -121,21 +160,44 @@ function showGroups(groups){
 function update(){
  if(source==='wikidata')return
  const n=selected().length
- find('#count').textContent=n+(local()?' selected':' to import')
+ find('#count').textContent=n+' of '+entryRows().length+' selected'
  all.textContent=n&&n===entryRows().length?'Clear selection':'Select all'
  const mapped=choices().length>0
  if(preview?.entries)showChanges()
- plan.hidden=!mapped
- plan.disabled=!n
  const help=find('#saveHelp')
- help.hidden=!preview?.entries
- help.textContent=!n?'Select at least one entry.':!type.value?'Choose an entity type above.':
-  !mapped?'Only the base fields will be imported.':!approval?'Review the changes and SQL above to enable confirmation.':
-  !approve.checked?'Check the approval box above to enable confirmation.':'Ready to import '+n+' selected entries.'
- save.disabled=!n||(!local()&&(!type.value||!preview||mapped&&(!approval||!approve.checked)))
+ let reason=''
+ if(local())reason=n?'':'Select at least one entry.'
+ else if(step===2){
+  reason=!preview.fresh.length?'All entries are duplicates. Go back to choose another source.':
+   !type.value?'Choose an entity type to continue.':!n?'Select at least one new entry.':''
+  next.disabled=!!reason
+ }else if(step===3){
+  reason=!n?'Select at least one entry.':''
+  plan.disabled=!!reason
+  plan.textContent=mapped?'Review changes and SQL':'Review import'
+ }else if(step===4&&mapped&&(!approval||!approve.checked))reason='Check the approval box to enable import.'
+ help.classList.toggle('blocked',!!reason)
+ help.textContent=reason||(local()?n+' selected':step===2?n+' selected · '+entity():
+  step===3&&!mapped?'Only base fields will be saved to quiz_item.':n+' selected · '+entity())
+ save.disabled=!!reason||!n||(!local()&&(step!==4||!type.value))
 }
 list.onchange=()=>{invalidate();update()}
-type.onchange=()=>{renderMappings();update()}
+type.onchange=()=>{
+ renderMappings()
+ mapping.hidden=!!preview.fresh.length||!type.value
+ find('#typeHelp').textContent=type.value?'Names go to quiz_item. Check the other fields in Columns.':'Choose what these entries represent, for example city or actor.'
+ update()
+}
+next.onclick=()=>stage(3)
+back.onclick=()=>{
+ invalidate()
+ if(step===2){
+  clear()
+  stage(1)
+  if(!columns.hidden)updateListCount()
+  else statusLine.textContent='Edit the source and preview again.'
+ }else stage(step-1)
+}
 approve.onchange=update
 mapping.onchange=mapping.oninput=()=>{invalidate();update()}
 all.onclick=()=>{
@@ -148,17 +210,26 @@ async function request(path,data){
  const body=JSON.stringify({...data,source})
  if(new Blob([body]).size>4000000)throw Error('Too much data. Choose a smaller category or search.')
  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body})
- const result=await response.json()
+ const result=await response.json().catch(()=>{throw Error('The server did not return data. Check your connection.')})
  if(!response.ok)throw Error(result.error||'Request failed.')
  return result
 }
-async function busy(task){
- if(picker.disabled)return
- picker.disabled=mapping.inert=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=true
- statusLine.textContent='Working…'
- try{await task()}catch(e){statusLine.textContent=e.message}
- finally{
-  picker.disabled=mapping.inert=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=false
+async function busy(task,message='Loading results…'){
+ if(running)return
+ running=true
+ const parts=['#sourceBox','#builder','#review','#mapping','#selectionBar','main','#mapper','#actions']
+ for(const selector of parts)find(selector).inert=true
+ statusLine.className='loading'
+ statusLine.textContent=message
+ if(statusLine.getBoundingClientRect().top<0)window.scrollTo(0,0)
+ try{await task()}catch(e){
+  statusLine.className='error'
+  statusLine.textContent=e.message
+  statusLine.scrollIntoView({block:'center'})
+ }finally{
+  statusLine.classList.remove('loading')
+  for(const selector of parts)find(selector).inert=false
+  running=false
   update()
  }
 }
@@ -170,6 +241,7 @@ form.onsubmit=e=>{
  busy(async()=>{
   clear()
   const q=term.value
+  statusLine.textContent=source==='wikipedia'?'Reading Wikipedia…':'Searching '+picker.selectedOptions[0].text+'…'
   let rows=[],nameField=source==='wikipedia'?'Article title':'Name'
   if(source==='wikipedia'){
    if(extract.value==='list'){
@@ -209,7 +281,7 @@ form.onsubmit=e=>{
   if(!rows.length){statusLine.textContent='No entries found.';return}
   if(local()){
    appendRows(rows)
-   find('section').hidden=false
+   stage(1,false)
    statusLine.textContent=rows.length+' results. Check both names before saving.'
    return
   }
@@ -220,13 +292,12 @@ form.onsubmit=e=>{
   }
   statusLine.textContent='Comparing '+rows.length+' entries with Supabase…'
   const result=await request('/preview',{rows})
+  statusLine.textContent='Loading table columns and saved mappings…'
   const {catalog,tracking}=await request('/catalog',{})
   find('#trackingWarning').hidden=!!tracking
   preview={rows,...result,catalog,nameField,tracking}
   const {fresh,duplicates,types}=result
-  const skipped=duplicates.length+(duplicates.length===1?' duplicate':' duplicates')
-  statusLine.textContent=rows.length+' found · '+fresh.length+' new · '+skipped
-  find('#duplicates summary').textContent=skipped+' skipped'
+  find('#duplicates summary').textContent=duplicateCount()+' skipped'
   find('#duplicates ul').replaceChildren(...duplicates.map(({i,match,reason})=>{
    const li=document.createElement('li')
    li.textContent=(rows[i].title||rows[i].hu||rows[i].en)+' → '+match+' ('+reason+')'
@@ -234,46 +305,61 @@ form.onsubmit=e=>{
   }))
   review.hidden=false
   type.replaceChildren(new Option('Choose entity type',''),...types.map(t=>new Option(t.type_key,t.id)))
-  type.disabled=false
-  showSamples()
+  find('#typeHelp').textContent=fresh.length?'Choose what these entries represent, for example city or actor.':'Select a type to inspect suggested mappings only.'
+  find('#review label span').textContent=fresh.length?'Required':'Optional'
+  find('#duplicates').hidden=!duplicates.length
+  preview.indices=fresh.length?fresh:rows.map((_,i)=>i)
+  preview.fields=[...new Set(preview.indices.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
   if(fresh.length)renderEntries()
-  find('section').hidden=!fresh.length
+  stage(2)
  })
+}
+function destinations(mappings){
+ const tables=new Set()
+ if(mappings.some(m=>['column','lookup'].includes(m.mode)))tables.add(entity())
+ tables.add('quiz_item')
+ for(const m of mappings){
+  if(m.mode==='fact')tables.add('fact')
+  if(m.mode==='attribute')tables.add('item_attribute')
+ }
+ return [...tables]
 }
 save.onclick=()=>{
  if(local())return saveCSV()
- if(!preview||!type.value)return
+ if(step!==4||!preview||!type.value||running)return
  const payload=selection()
- const {selected}=payload
  if(payload.mappings.length&&(!approval||!approve.checked))return
  if(!preview.tracking){
   if(!confirm('History tracking is unavailable. This import may not be reversible. Continue without tracking?'))return
   payload.allowLegacy=true
  }
- if(!selected.length||!confirm('Import '+selected.length+' entries as '+type.selectedOptions[0].text+' into Supabase for review?'))return
+ if(!payload.selected.length||!confirm('Import '+payload.selected.length+' entries as '+entity()+' into Supabase for review?'))return
  busy(async()=>{
+  let result
   try{
-   const result=await request('/confirm',{...payload,approval})
-   statusLine.textContent=result.count+' imported into Supabase for review.'+(result.batch?' Import #'+result.batch+' recorded in Import history.':'')
-   const destinations=new Set()
-   for(const {mode} of payload.mappings){
-    destinations.add(mode==='fact'?'fact':mode==='attribute'?'item_attribute':type.selectedOptions[0].text)
-   }
-   destinations.add('quiz_item')
-   for(const name of destinations){
-    const link=document.createElement('a')
-    link.href='./tables.html?table='+encodeURIComponent(name)
-    link.textContent='View '+name
-    statusLine.append(' · ',link)
-   }
-   clear()
-   statusLine.scrollIntoView({block:'center'})
+   result=await request('/confirm',{...payload,approval})
   }catch(error){
    invalidate()
-   feedback(error.message+(error.message.includes('SQL review')?' The write was not sent.':' Check the database and refresh the preview before retrying.'),true)
-   throw error
+   stage(3)
+   throw Error(error.message+' Verify the database and preview again before retrying.')
   }
- })
+  const tables=destinations(payload.mappings)
+  const url=new URL('./tables.html',location.href)
+  url.searchParams.set('table',tables[0])
+  try{
+   const keys=payload.selected.map(i=>sourceKey(source,payload.rows[i].id))
+   const token=crypto.randomUUID()
+   sessionStorage.setItem('quickfire-receipt',JSON.stringify({token,tables,keys,batch:result.batch}))
+   url.searchParams.set('receipt',token)
+  }catch{
+   url.searchParams.set('saved',String(result.count))
+  }
+  clear()
+  actions.hidden=true
+  mapper.hidden=true
+  statusLine.textContent=result.count+' imported. Opening '+tables[0]+'…'
+  location.replace(url.href)
+ },'Checking duplicates and saving '+payload.selected.length+' entries…')
 }
 function appendRows(rows){
     for(const row of rows){
@@ -378,15 +464,7 @@ function listGroups({html,origin}){
  return groups
 }
 
-function feedback(message,error=false){
- const el=find('#feedback')
- el.textContent=message
- el.classList.toggle('error',error)
- el.hidden=false
- el.scrollIntoView({block:'center'})
-}
 function invalidate(){
- find('#feedback').hidden=true
  approval=null
  approve.checked=false
  find('#approval').hidden=true
@@ -398,20 +476,6 @@ function selection(){
  const {rows,revision,fresh}=preview
  const selected=fresh.filter((_,i)=>preview.entries[i].querySelector('input').checked)
  return {rows,revision,selected,type:type.value,mappings:choices()}
-}
-function showSamples(){
- mapper.hidden=!preview.fresh.length
- const table=find('#samples')
- table.replaceChildren()
- const {rows,samples,fresh}=preview
- preview.indices=fresh.length?fresh:rows.map((_,i)=>i)
- preview.fields=[...new Set(preview.indices.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
- const records=samples.map(sample=>Object.values(sample))
- for(const values of [Object.keys(samples[0]||{}),...records]){
-  const tr=table.insertRow()
-  for(const value of values)tr.insertCell().textContent=value??'—'
- }
- renderMappings()
 }
 function renderMappings(){
  invalidate()
@@ -427,7 +491,9 @@ function renderMappings(){
   !entity?'Choose an entity type above to map the remaining fields.':
   !preview.fresh.length?'All rows are duplicates. These suggestions do not change existing records.':
   'Check each destination. New columns are created only after approval.'
- mapping.append(heading,help)
+ const base=document.createElement('details')
+ base.innerHTML='<summary>Automatic name and source fields</summary>'
+ mapping.append(heading,help,base)
  function fixed(from,to){
   const line=document.createElement('div')
   line.className='fixed'
@@ -436,7 +502,7 @@ function renderMappings(){
   const destination=document.createElement('span')
   destination.textContent='→ '+to
   line.append(title,destination)
-  mapping.append(line)
+  base.append(line)
  }
  fixed(nameField+' · Hungarian','quiz_item.name_hu')
  fixed(source==='wikipedia'?'English article title':'English name','quiz_item.name_en')
@@ -458,9 +524,9 @@ function renderMappings(){
    if(used.has(proposed.name))proposed.mode='ignore'
   }
   if(proposed.mode!=='ignore')used.add(proposed.name)
-  const row=document.createElement('div')
+  const row=document.createElement('details')
   row.className='mapping'
-  row.innerHTML='<div class="route"></div><strong></strong><label>Store as<select></select></label><label>Destination name<input placeholder="Destination"></label><label>Data type<select></select></label>'
+  row.innerHTML='<summary><span class="route"></span><small></small></summary><div class="editor"><strong></strong><label>Store as<select></select></label><label>Destination name<input placeholder="Destination"></label><label>Data type<select></select></label></div>'
   const label=row.querySelector('strong'),name=row.querySelector('input')
   const [mode,kind]=row.querySelectorAll('select')
   const route=row.querySelector('.route')
@@ -507,12 +573,13 @@ function renderMappings(){
    const dest=name.value.trim()
    const target=destination(mode.value,dest)
    route.textContent=field+' → '+target
+   row.querySelector('summary small').textContent=String(values[0]).slice(0,48)+' · '+(mode.value==='ignore'?'Ignored':kind.value)
    hint.textContent=mode.value==='ignore'&&field==='wikidata_id'?'Included in quiz_item.stable_key':
     mode.value==='column'?(existing?'Existing column':'New column'):''
    const targets=mode.value==='fact'?catalog.predicates:mode.value==='column'?cols:{}
    options.replaceChildren(...Object.keys(targets).filter(k=>!k.endsWith('_id')).map(k=>new Option(k,k)))
   }
-  mode.onchange=name.oninput=refresh
+  kind.onchange=mode.onchange=name.oninput=refresh
   refresh()
   row.read=()=>({field,mode:mode.value,name:name.value.trim(),type:kind.value})
   if(!preview.fresh.length)for(const control of [mode,name,kind])control.disabled=true
@@ -521,33 +588,59 @@ function renderMappings(){
 }
 plan.onclick=()=>busy(async()=>{
  invalidate()
- feedback('Checking selected values and preparing the SQL preview…')
- plan.textContent='Reviewing…'
- plan.disabled=true
- try{
-  const payload=selection()
-  const result=await request('/plan',payload)
+ const payload=selection()
+ const mapped=payload.mappings.length>0
+ const result=mapped?await request('/plan',payload):null
+ const indices=payload.selected.slice(0,5)
+ const table=find('#samples')
+ table.replaceChildren()
+ const fields=payload.mappings.map(m=>m.name)
+ const header=table.createTHead().insertRow()
+ for(const label of ['name_hu',...fields,'name_en','source_url']){
+  const th=document.createElement('th')
+  th.textContent=label
+  header.append(th)
+ }
+ const body=table.createTBody()
+ for(const [j,i] of indices.entries()){
+  const row=payload.rows[i],sample=result?.samples[j]
+  const hu=row.hu||row.en||row.title
+  const tr=body.insertRow()
+  const url=source==='wikipedia'?row.url:source==='movies'?'https://www.themoviedb.org/movie/'+row.id:
+   'https://api.restcountries.com/countries/v5/codes.alpha_2/'+row.id
+  for(const value of [hu,...fields.map(key=>sample.values[key]),row.en||hu])tr.insertCell().textContent=value??'—'
+  const link=document.createElement('a')
+  link.textContent='Source ↗'
+  link.href=url
+  link.target='_blank'
+  link.rel='noopener'
+  tr.insertCell().append(link)
+ }
+ const destinationsList=destinations(payload.mappings)
+ find('#summary').textContent=entity()+' · '+payload.selected.length+' selected · '+duplicateCount()+' skipped'
+ const detail=document.createElement('p')
+ detail.textContent='Saving to '+destinationsList.join(', ')+'.'+(indices.length<payload.selected.length?' First five selected rows shown.':'')
+ find('#summary').append(detail)
+ if(mapped){
   approval=result.token
-  find('#summary').textContent=payload.selected.length+' selected · '+result.mappings.length+' mapped fields · '+result.statements.length+' SQL statements'
-  find('#ddl').textContent=result.mappings.map(m=>m.field+' → '+m.mode+' · '+m.name+' ('+m.type+')').join('\n')+'\n\n'+
+  const mappings=result.mappings.map(m=>{
+   const target={column:entity()+'.'+m.name,lookup:entity()+'.'+m.name+'_id',attribute:'item_attribute · '+m.name,fact:'fact · '+m.name}[m.mode]
+   return m.field+' → '+target+' ('+m.type+')'
+  })
+  find('#ddl').textContent=mappings.join('\n')+'\n\n'+
    (result.statements.length?result.statements.map(s=>s+';').join('\n'):'No schema changes.')
   find('#payload').textContent=JSON.stringify(result.samples,null,2)
-  find('#feedback').hidden=true
   find('#approval').hidden=false
-  find('#approval').scrollIntoView({block:'start'})
-  statusLine.textContent='Review the plan before confirming. Nothing has been written.'
- }catch(error){
-  feedback(error.message,true)
-  throw error
- }finally{plan.textContent='Review changes and SQL'}
-})
+ }
+ stage(4)
+},'Validating selected rows and checking schema changes…')
 
 function renderEntries(){
  const {fresh,rows,fields}=preview
  const note=find('#tableNote')
  note.hidden=false
  const hasDetails=fields.some(field=>field!=='wikidata_id')
- note.textContent=fresh.length+' new entries · '+(hasDetails?'Scroll across for all fields. Change mappings above the table.':
+ note.textContent=(hasDetails?'Scroll across to check source values.':
   'Only names and source identifiers were found. No other source fields were extracted.')
  const table=document.createElement('table')
  table.setAttribute('aria-label','New entries and source values')
@@ -598,7 +691,7 @@ function renderEntries(){
 
 function showChanges(){
  const panel=find('#changes')
- panel.hidden=false
+ panel.hidden=step!==3
  const entity=preview.types.find(t=>String(t.id)===type.value)?.type_key
  const ready=entity&&preview.catalog
  const {additions,destinations}=ready?describePlan(entity,preview.catalog,choices()):{additions:[],destinations:new Map()}
@@ -620,3 +713,6 @@ function showChanges(){
   panel.append(steps)
  }
 }
+
+configure()
+find('#workflow').inert=false

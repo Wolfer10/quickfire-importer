@@ -18,7 +18,8 @@ test('serve UI and reject foreign origins',async t=>{
  await new Promise(resolve=>server.listen(4317,'127.0.0.1',resolve))
  t.after(()=>server.close())
  const url='http://127.0.0.1:4317'
- assert.match(await (await fetch(url)).text(),/Import movie titles/)
+ assert.match(await (await fetch(url)).text(),/Database tables/)
+ assert.match(await (await fetch(url+'/import.html')).text(),/Entity type/)
  assert.match(await (await fetch(url+'/tables.html?table=city')).text(),/Database tables/)
  assert.equal((await fetch(url+'/import',{method:'POST',headers:{Origin:'https://example.com'}})).status,400)
 })

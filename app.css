@@ -1,0 +1,23 @@
+:root{--accent:#4146bd;--muted:#556681;--line:#dce2ed;--tint:#eef0ff;--ink:#18253d}
+body{background:#f5f7fb;color:var(--ink);font-family:system-ui,sans-serif;padding-top:16px}
+body>header{display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:nowrap;border-bottom:1px solid var(--line);padding:0 0 14px}
+header a,header #moreMenu summary,header #moreMenu button{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.5;font-weight:600;color:#485874;border:0;text-decoration:none;padding:10px 14px;border-radius:10px;cursor:pointer;background:transparent}
+header a.brand{padding:0;margin-right:auto;font-size:21px;letter-spacing:-.04em;color:var(--ink)}
+header a[aria-current],header a:hover,header #moreMenu summary:hover,header #moreMenu button:hover{color:var(--accent);background:#e8ebff;text-decoration:none}
+header #moreMenu{position:relative;margin:0}
+header #moreMenu summary{list-style:none}
+header #moreMenu summary::-webkit-details-marker{display:none}
+header #moreMenu summary::after{content:'';border:solid currentColor;border-width:0 1.6px 1.6px 0;width:6px;height:6px;transform:rotate(45deg);margin-top:-4px}
+#moreMenu>div{position:absolute;top:calc(100% + 6px);right:0;background:white;box-shadow:0 8px 32px #22346922;padding:6px;min-width:180px;border:1px solid var(--line);border-radius:12px;z-index:20}
+#moreMenu button{width:100%}
+.loading::before{content:'';display:inline-block;width:13px;height:13px;border:2px solid #b9c3ed;border-top-color:var(--accent);border-radius:50%;vertical-align:-3px;margin-right:8px;animation:rotate .8s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.loading::before{animation:none}}
+@media(max-width:680px){
+ body{padding:12px}
+ body>header{padding-bottom:10px;gap:2px}
+ header a,header #moreMenu summary{font-size:14px;padding:10px}
+ header a.brand{font-size:18px;gap:6px}
+ header .brand svg{width:27px;height:27px}
+}
+@media(max-width:385px){header .brand b{display:none}}

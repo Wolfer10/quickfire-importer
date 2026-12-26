@@ -61,14 +61,14 @@ async function save(rows,country){
 }
 export const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
   try{
     if(req.headers.host!==host) throw Error('Invalid host')
     const asset=req.url.split('?')[0]
-    if(req.method==='GET' && ['/','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(asset)){
+    if(req.method==='GET' && ['/','/index.html','/import.html','/app.css','/shell.js','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(asset)){
       const html=asset==='/'||asset.endsWith('.html')
-      res.setHeader('Content-Type',html?'text/html; charset=utf-8':'text/javascript; charset=utf-8')
-      return res.end(await readFile(new URL(asset==='/'?'index.html':asset.slice(1),import.meta.url)))
+      res.setHeader('Content-Type',html?'text/html; charset=utf-8':asset.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8')
+      return res.end(await readFile(new URL(asset==='/'||asset==='/index.html'?'tables.html':asset.slice(1),import.meta.url)))
     }
     res.setHeader('Content-Type','application/json')
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json') throw Error('Invalid request')

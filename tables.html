@@ -91,28 +91,99 @@ nav button,nav select{padding:6px 10px}
  input[type=search],select{font-size:16px}
 }
 </style>
-<header><strong>QUICKFIRE</strong><a href="/">Importer</a><a href="/database.html">Answer bank</a><a href="/history.html">Import history</a><a href="https://supabase.com/dashboard/project/yspgqxdtgcrtfyzgbxxq/editor" rel="noopener" target="_blank">Supabase</a></header>
-<div class="bar"><div><h1>Database tables</h1><p id="info" role="status">Loading tables…</p></div><button id="refresh">Refresh</button></div>
+<link rel="stylesheet" href="/app.css">
+<style>
+.bar{margin:18px 0}
+#info{font-size:13px;overflow-wrap:anywhere}
+#info[data-state=loaded]::before{content:'';display:inline-block;width:8px;height:8px;background:#1a946e;border-radius:50%;margin-right:7px}
+#info[data-state=error],#message.error,#receipt .warning{color:#a33238}
+#info[data-state=error]{font-weight:600}
+#refresh{font-size:14px;background:white;color:var(--accent);border-color:#cdd5e8}
+#refresh:hover:enabled{background:var(--tint)}
+#gridPanel{min-width:0}
+#tableList .muted{font-size:13px}
+#choices label:first-child{padding-top:0}
+#scope{width:100%;margin:4px 0 10px;max-width:none}
+#inspect{padding:0;width:min(92vw,540px);max-height:85dvh;border:0;border-radius:18px;color:var(--ink);box-shadow:0 12px 50px #101c3a36}
+#inspect::backdrop{background:#16233d70}
+#inspect form{display:flex;position:sticky;top:0;align-items:center;justify-content:space-between;gap:14px;background:white;padding:16px 20px;border-bottom:1px solid var(--line)}
+#inspect h3{margin:0;overflow-wrap:anywhere}
+#fields{margin:0;padding:0 20px 14px}
+#fields div{padding:12px 0;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+#fields dt{color:var(--muted);font-size:13px}
+#fields dd{margin:4px 0 0;white-space:pre-wrap}
+#fields dd.empty{color:var(--muted);font-style:italic}
+#fields a{display:block}
+td .openRow{background:none;color:#3542a4;padding:0;border:0;text-align:left;overflow-wrap:anywhere}
+td .openRow:hover:enabled{text-decoration:underline;background:none}
+tbody tr{cursor:pointer}
+#receipt{margin-bottom:14px;padding:14px 16px;border:1px solid #b2dfce;background:#ebf9f2;border-radius:12px;color:#175743;font-size:14px}
+#receipt p{margin:4px 0}
+#receipt div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+#receipt button{padding:6px 10px;font-size:13px;border-color:#bddfd3}
+#receipt button[aria-pressed=true]{background:#19654e;color:white}
+#receipt button:last-child{margin-left:auto}
+#recover{margin-top:8px}
+#stats{font-variant-numeric:tabular-nums}
+#message{min-height:110px}
+aside button[data-error]{color:#a33238}
+aside button b{white-space:nowrap}
+#tableList button.loading{justify-content:flex-start}
+@media(max-width:850px){
+ .bar{margin:10px 0;display:grid;grid-template-columns:1fr auto}
+ .bar h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #refresh{font-size:13px;padding:8px 11px}
+ #info{font-size:12px}
+ #gridPanel{padding:12px 10px}
+ #tableList.open{margin:0 0 10px}
+ #gridPanel .tools{flex-wrap:nowrap}
+ #gridPanel #search{flex:1;min-width:0}
+ #stats{font-size:13px}
+ #title{font-size:21px}
+ #toggle{flex:none;padding:9px 10px}
+ #choices{max-width:76vw}
+ #chooser summary{padding:11px 9px}
+ th,td{min-width:98px;padding:9px}
+ tr>:first-child div{max-width:92px}
+ th button{gap:6px}
+ th small{font-size:11px}
+ th .source{max-width:126px}
+ td div{max-width:155px}
+ main{max-height:58dvh}
+ .pages button:first-child,.pages button:last-child{display:none}
+ .pages{max-width:100%;gap:3px}
+ .pages button{font-size:13px;padding:8px}
+ #inspect{width:100%;max-width:100%;margin:auto 0 0;border-radius:18px 18px 0 0}
+}
+</style>
+<header></header><script src="/shell.js"></script>
+<div class="bar"><div><h1>Database tables</h1><p id="info" role="status" class="loading">Connecting to the database…</p></div><button id="refresh">Refresh</button></div>
+<div id="receipt" role="status" hidden></div>
 <div class="layout" hidden>
 <div class="panel" id="tableList">
 <input id="filter" type="search" placeholder="Find a table" aria-label="Find a table">
 <label class="muted"><input type="checkbox" id="empty">Include empty tables</label>
 <aside aria-label="Tables"></aside>
 </div>
-<div class="panel">
+<div class="panel" id="gridPanel">
 <div class="tableTop"><div><h2 id="title"></h2>
 <p id="stats" class="muted"></p></div>
 <button id="toggle" aria-expanded="false" aria-controls="tableList">Change table</button></div>
 <div class="tools">
 <input id="search" type="search" placeholder="Search rows" aria-label="Search rows">
-<select id="scope" aria-label="Search column"></select>
+
 <details id="chooser">
 <summary>Columns</summary>
-<div class="panel" id="choices"><button id="showAll">Show all columns</button><div id="checks"></div></div>
+<div class="panel" id="choices"><label>Search in<select id="scope" aria-label="Search column"></select></label><button id="showAll">Show all columns</button><div id="checks"></div></div>
 </details>
 </div>
 <main tabindex="0" aria-label="Table results"><table aria-labelledby="title"><thead></thead><tbody></tbody></table>
 <p id="message" role="status" hidden></p></main>
+<button id="recover" hidden>Retry loading</button>
 <nav></nav>
 </div></div>
+<dialog id="inspect" aria-labelledby="rowTitle">
+<form method="dialog"><h3 id="rowTitle"></h3><button>Close</button></form>
+<dl id="fields"></dl>
+</dialog>
 <script src="/pager.js"></script><script src="/tables.js"></script></html>

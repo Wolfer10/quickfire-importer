@@ -5,16 +5,13 @@ const normalize=value=>value.trim().normalize('NFC').replace(/\s+/g,' ').toLower
 
 function candidate(source,row){
  const id=String(row.id)
- let stable_key,source_url
+ let source_url
  if(source==='movies'&&/^\d+$/.test(id)){
-  stable_key='TMDB-'+id
   source_url='https://www.themoviedb.org/movie/'+id
  }else if(source==='countries'&&/^[A-Z]{2}$/.test(id)){
-  stable_key='RC-'+id
   source_url='https://api.restcountries.com/countries/v5/codes.alpha_2/'+id
  }else if(source==='wikipedia'&&/^(Q\d+|wiki:[a-z0-9-]+:\d+)$/.test(id)&&
           /^https:\/\/[a-z0-9-]+\.wikipedia\.org\/wiki\/[^\s]+$/.test(row.url)){
-  stable_key='WP-'+id
   source_url=row.url
  }else throw new ImportError('Invalid source record.')
  const title=source==='wikipedia'?row.title:''
@@ -23,7 +20,7 @@ function candidate(source,row){
  const name_hu=row.hu.trim()||row.en.trim()||title.trim()
  const name_en=row.en.trim()||name_hu
  if(!name_hu)throw new ImportError('A name is required.')
- return {stable_key,name_hu,name_en,source_url,source_note:source+' · '+id,
+ return {stable_key:sourceKey(source,id),name_hu,name_en,source_url,source_note:source+' · '+id,
   accepted_names:[...new Set([name_hu,name_en,title.trim()].filter(Boolean))],verification:'human_review'}
 }
 
@@ -92,7 +89,7 @@ export async function reviewImport(input,commit,env=process.env,request=fetch,ad
  return {count:selected.length}
 }
 
-import {convert,fieldTypes} from './mapping.mjs'
+import {sourceKey,convert,fieldTypes} from './mapping.mjs'
 
 export async function schemaRPC(name,args,env=process.env,request=fetch){
  const key=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY

@@ -76,7 +76,7 @@ test('an empty answer bank still lists authorized lookup tables and exposes thei
   if(String(url).endsWith('/qf_catalog'))return Response.json({
    tables:{qf_ref_county:{label:'text',id:'bigint'},admin_keys:{id:'integer'}}
   })
-  if(url.pathname.endsWith('/quiz_item'))assert.equal(url.searchParams.get('select'),'id,name_hu,name_en')
+  if(url.pathname.endsWith('/quiz_item'))assert.equal(url.searchParams.get('select'),'id,name_hu,name_en,stable_key')
   else assert.equal(url.pathname,'/rest/v1/qf_ref_county')
   return Response.json([])
  }
@@ -86,4 +86,18 @@ test('an empty answer bank still lists authorized lookup tables and exposes thei
  assert.equal(menu.counts.some(([name])=>name==='admin_keys'),false)
  assert.deepEqual((await tableView('qf_ref_county',env,request)).columns,['id','label'])
  await assert.rejects(tableView('qf_ref_unregistered',env,request),/Unknown/)
+})
+
+test('table verification returns the stable key and rejects incomplete live reads',async()=>{
+ const env={SUPABASE_SECRET_KEY:'test'}
+ const request=async url=>{
+  if(String(url).endsWith('/qf_catalog'))return Response.json({tables:{}})
+  if(url.pathname.endsWith('/quiz_item')){
+   return Response.json([{id:12,name_hu:'Pécs',name_en:'Pécs',stable_key:'WP-Q714'}],{headers:{'content-range':'0-0/1'}})
+  }
+  if(url.searchParams.get('offset')==='0')return Response.json([{item_id:12}],{headers:{'content-range':'0-0/2'}})
+  return Response.json([],{headers:{'content-range':'*/2'}})
+ }
+ assert.deepEqual((await tableView(undefined,env,request)).names,[[12,'Pécs','Pécs','WP-Q714']])
+ await assert.rejects(tableView('city',env,request),/incomplete/)
 })

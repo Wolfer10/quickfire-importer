@@ -2,7 +2,7 @@
 
 This directory has its own Git history. Run Git commands here. Use Node.js 22.11+ and npm start. No external packages are required.
 
-- Importer: http://127.0.0.1:4317/
+- Importer: http://127.0.0.1:4317/import.html
 - Import history: http://127.0.0.1:4317/history.html
 - Answer bank: http://127.0.0.1:4317/database.html
 - Table browser: http://127.0.0.1:4317/tables.html
@@ -36,7 +36,7 @@ Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored
 
 ## Database tables
 
-Open **Tables** from the importer, or follow a destination link after confirming an import. A link such as [city](https://wolfer10.github.io/quickfire-importer/tables.html?table=city) opens the selected table. Use **Change table** on phones or the searchable table list on larger screens. Live counts appear as tables are opened.
+Quickfire opens on **Tables** and remembers the last table loaded in the current tab. **More** contains import history, the answer bank, Supabase and hosted sign-out. Tap any row to inspect every field, including hidden columns and missing values. The status shows the current operation or the last completed load time. Use **Retry loading** if a table fails. A link such as [city](https://wolfer10.github.io/quickfire-importer/tables.html?table=city) opens the selected table. Use **Change table** on phones or the searchable table list on larger screens. Live counts appear as tables are opened.
 
 **Refresh** reloads names, tables, columns and rows. The [import catalog](supabase/migrations/202610120001_import.sql) supplies the current fields and types for supported detail and lookup tables, even when empty. Without it the browser uses the built-in quiz schema. Saved source labels under the column headings describe the latest mapping for each provider and field. They do not establish the source of each individual row.
 
@@ -77,17 +77,21 @@ Reload the site. To revoke access, use the same UUID with UPDATE auth.users SET 
 
 ## Supabase import
 
-Select **Wikipedia URL**, **API · TMDB movies** or **API · REST Countries**, enter a URL or query, and choose **Preview import**. The hosted app uses the existing Google admin check and server-side Supabase key. Local database imports also require a server key. The Wikidata query builder remains preview-only.
+Open **Import**. Select **Wikipedia URL**, **API · TMDB movies** or **API · REST Countries**, enter a URL or query, and choose **Preview entries**. The hosted app uses the existing Google admin check and server-side Supabase key. Local database imports also require a server key. The Wikidata query builder remains preview-only.
 
 Wikipedia accepts language-specific /wiki/ and /w/index.php?title= links. Articles return the subject and optionally linked articles. Categories fetch successive pages of direct articles without recursing into subcategories. The importer requires a complete result before previewing it. Use a smaller source if it exceeds 10,000 rows or the 4 MB request limit. API searches use the provider results shown for that query.
 
 Expand duplicates to see matches by stable key, source URL or normalized name (including aliases) against quiz_item and earlier incoming rows. Equal names can identify different people. Check skipped entries manually. Missing translations reuse an available name or page title. Deselect unwanted rows and choose one entity type for the selection.
 
+In **Entries**, choose an entity type and at least one new row. **Map columns** opens the proposed destinations. Expand a field to edit it, then choose **Review changes and SQL** or **Review import**. Check the sample in **Confirm**. Mapped imports require explicit approval. Go back to edit the selection or mappings and repeat the review.
+
 **Confirm import** asks for final confirmation, repeats the comparison and rejects a changed selection of eligible rows. Base imports create quiz_item records marked human_review. Existing answers are skipped. Category membership and CSV files stay unchanged. The check and insert are separate requests, so avoid simultaneous imports of overlapping sources. After a timeout, preview again before retrying.
+
+After a successful Supabase import, the app opens the mapped detail table, or quiz_item for base imports. It filters by the imported stable keys and linked item IDs, using a temporary receipt in the current tab. Check how many entries were found and switch between affected tables or choose **Show all rows**. This count checks row presence. Inspect individual values in the row view. Refresh if PostgREST is still reloading the schema. The receipt is replaced on the next import and cleared on sign-out.
 
 ### Wikipedia list articles
 
-Choose **Wikipedia URL → List or table entries**, paste a URL such as https://hu.wikipedia.org/wiki/Magyarország_városai and click **Find lists**. Review the counts and example titles. Select the city column(s) and leave county or other columns unchecked. **Preview import** resolves the selected titles and checks Supabase before confirmation.
+Choose **Wikipedia URL → List or table entries**, paste a URL such as https://hu.wikipedia.org/wiki/Magyarország_városai and click **Find lists**. Review the counts and example titles. Select the city column(s) and leave county or other columns unchecked. The preview button resolves the selected titles and checks Supabase before confirmation.
 
 Each table cell or bullet contributes its first eligible article link. Plain text, image-only links, missing pages and references are skipped. Counts show distinct linked titles per group before resolving redirects and combining selected groups. Review the selection for unusual layouts or multiple links in one cell.
 
@@ -95,7 +99,7 @@ Each table cell or bullet contributes its first eligible article link. Plain tex
 
 1. Review [the migration](supabase/migrations/202610120001_import.sql) against your Supabase schema in staging. Apply it once as the table owner via the SQL Editor or your migration pipeline. Then apply the [trigger search path correction](supabase/migrations/202610120002_import_trigger_path.sql) if only trusted administrators can create objects in public. This allows triggers that inherit the import function’s search path to resolve predicate and other public tables. If the original migration is already installed, run only the correction. Deploy the API and Pages together. The GitHub workflow does not run database migrations. Until the RPCs are installed, only base fields can be imported.
 2. Hosted requests require the verified Google admin described above. Keep the Supabase service key server-side. The local loopback server trusts the machine operator as administrator. Do not expose it or supply production keys on shared machines.
-3. Preview a source, choose an entity type and inspect **Source data and quiz_item fields**. The scrollable table shows all new entries and source fields. Choose the entity type to see proposed additions in execution order above the table. Each header shows its destination or whether it is ignored. Expand Base database fields for a sample of the first five records. For Wikipedia tables select the linked name column only. Neighboring cells supply values for that name. Repeated titles keep the first row in a column and later selected groups can override matching fields. Ordinary articles and categories supply a Wikidata ID when available. API imports use the fields returned by the provider adapters.
+3. Preview a source, choose an entity type and inspect the entries table. The scrollable table shows all new entries and source fields. Choose the entity type to see proposed additions in execution order above the table. Each header shows its destination or whether it is ignored. The confirmation screen shows up to five selected records. For Wikipedia tables select the linked name column only. Neighboring cells supply values for that name. Repeated titles keep the first row in a column and later selected groups can override matching fields. Ordinary articles and categories supply a Wikidata ID when available. API imports use the fields returned by the provider adapters.
 4. Choose **Ignore**, **Table column**, **Lookup + FK**, **Item attribute**, or **Existing fact** per field. Suggestions use names, sample types, the schema and previously applied mappings. Check the units and dates yourself. Numbers accept spaces as thousands separators and a comma or dot for decimals. Plain dates use YYYY-MM-DD. For facts choose an existing scalar predicate. Use a distinct attribute name for each property. The importer does not infer a fact's unit or validity period.
 5. **Review changes and SQL** validates the selected values and shows the database-generated DDL. Inspect the samples, approve and confirm. Changing selected rows or mappings clears approval. To cancel, leave approval unchecked or cancel the final dialog. With all fields ignored, only base rows are written.
 6. Refresh the table browser after PostgREST reloads. Applied plans and administrator IDs are recorded in quickfire_private.import_log. The mapping panel shows the last successful destination per provider, entity and field. Supported detail tables default to physical columns. Lookups, attributes and facts require explicit selection. For cities, county and postal code default to county and postal_code as text. Duplicate-only previews show read-only suggestions and never update existing rows.

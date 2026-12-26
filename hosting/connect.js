@@ -30,7 +30,7 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  sessionStorage.removeItem('quickfire-return')
  const table=sessionStorage.getItem('quickfire-table')
  sessionStorage.removeItem('quickfire-table')
- if(previous&&['database.html','tables.html','history.html'].some(p=>new URL(p,home).pathname===previous)&&previous!==location.pathname){
+ if(previous&&['database.html','tables.html','history.html','import.html'].some(p=>new URL(p,home).pathname===previous)&&previous!==location.pathname){
    const destination=new URL(previous,home)
    if(table&&previous===new URL('tables.html',home).pathname)destination.searchParams.set('table',table)
    location.replace(destination.href)
@@ -38,14 +38,19 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  }
  const out=document.createElement('button')
  out.textContent='Sign out'
- out.onclick=async()=>{await authClient.auth.signOut({scope:'local'});location.replace(home)}
- document.querySelector('header').append(out)
+ out.onclick=async()=>{
+   sessionStorage.removeItem('quickfire-receipt')
+   sessionStorage.removeItem('quickfire-last-table')
+   await authClient.auth.signOut({scope:'local'})
+   location.replace(home)
+ }
+ document.querySelector('#moreMenu>div').append(out)
  const {data,error}=await authClient.auth.getUser()
  if(error||data.user?.app_metadata?.quickfire_role!=='admin'){
    const message=document.createElement('p')
    message.textContent=error?'Unable to verify your account. Sign in again.':'Signed in. Ask the administrator to approve your Supabase account, then reload this page.'
    document.querySelector('header').after(message)
-   document.querySelectorAll('main,form,section,nav,#builder,.tools,.layout,#stats,#info,#status,header select').forEach(el=>el.hidden=true)
+   document.querySelectorAll('#workflow,main,form,section,nav,#builder,.tools,.layout,#stats,#info,#status,header select').forEach(el=>el.hidden=true)
    return
  }
  resolve()

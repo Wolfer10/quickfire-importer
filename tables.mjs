@@ -32,6 +32,7 @@ function liveTables(catalog){
 
 async function rowsFor(table,columns,key,request){
  const rows=[]
+ let expected
  const headers={apikey:key,Prefer:'count=exact'}
  if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
  for(;;){
@@ -41,8 +42,16 @@ async function rowsFor(table,columns,key,request){
    if(!response.ok)throw Error('Cannot read this table ('+response.status+').')
    const batch=await response.json()
    for(const record of batch)rows.push(columns.map(k=>record[k]))
-   if(!batch.length||rows.length>=Number(response.headers.get('content-range')?.split('/')[1]))break
+   const count=Number(response.headers.get('content-range')?.split('/')[1])
+   if(Number.isFinite(count)){
+    expected??=count
+    if(count!==expected||rows.length>expected||(!batch.length&&rows.length<expected))
+     throw Error('Row count changed or the response was incomplete. Refresh to reload.')
+    if(rows.length===expected)break
+   }
+   if(!batch.length)break
  }
+ if(expected!=null&&rows.length!==expected)throw Error('Incomplete table response. Refresh to reload.')
  return rows
 }
 
@@ -52,8 +61,8 @@ export async function tableView(table,env=process.env,request=fetch){
  const {tables,date}=key?{tables:liveTables(await schemaRPC('qf_catalog',{},env,request))}:
   JSON.parse(await readFile(new URL('tables-snapshot.json',import.meta.url),'utf8'))
  if(table===undefined){
-  const names=key?await rowsFor('quiz_item',['id','name_hu','name_en'],key,request):
-   tables.quiz_item.rows.map(row=>[row[0],row[3],row[4]])
+  const names=key?await rowsFor('quiz_item',['id','name_hu','name_en','stable_key'],key,request):
+   tables.quiz_item.rows.map(row=>[row[0],row[3],row[4],row[2]])
   const counts=Object.entries(tables).filter(([name])=>allowed(name)).map(([name,t])=>
    [name,name==='quiz_item'?names.length:t.rows?.length??null])
   return {date,live:!!key,names,counts}

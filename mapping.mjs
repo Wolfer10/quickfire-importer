@@ -1,3 +1,7 @@
+export function sourceKey(source,id){
+ return {wikipedia:'WP-',movies:'TMDB-',countries:'RC-'}[source]+id
+}
+
 export const fieldTypes=['text','integer','bigint','numeric','date','boolean','double precision','smallint','real','character varying']
 const names={iranyitoszam:'postal_code',iranyitoszamok:'postal_code',varmegye:'county',megye:'county',nepesseg:'population',lakossag:'population',terulet:'area_km2',szelesseg:'latitude',hosszusag:'longitude',iso3:'iso_alpha3',numeric:'iso_numeric',year:'release_year'}
 export function suggest(field,samples,entity,source,catalog){

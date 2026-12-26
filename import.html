@@ -1,0 +1,166 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz importer · Quickfire</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:5vh 5%;max-width:1080px;background:#f4f6f9;color:#162338;font:16px/1.5 system-ui}header,section,form{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid #ccd4df;padding-bottom:20px}strong{font-size:15px}h1{font-size:clamp(34px,6vw,54px);letter-spacing:-2px;margin:42px 0 0}p,footer,small{color:#51617b}form,article{background:white;border:1px solid #dfe4ec;border-radius:14px;padding:18px;margin-top:14px}select,input,button{padding:12px;border-radius:8px;font:inherit;border:1px solid #bec9d8;min-width:0}form input{flex:1}button{background:#404bcc;color:white;border:none;cursor:pointer;font-weight:600}button:disabled{opacity:.5;cursor:default}article{display:grid;grid-template-columns:auto 1fr 1fr;gap:18px;align-items:center}label{font-size:14px}label input[type=text]{display:block;width:100%;margin-top:5px}input[type=checkbox]{accent-color:#404bcc;width:18px;height:18px}section{margin:26px 0}footer{margin-top:50px;font-size:13px}a{color:#3544bc}@media(max-width:620px){article{grid-template-columns:1fr}form{align-items:stretch;flex-direction:column}}
+
+[hidden]{display:none!important}header,.bar{flex-wrap:wrap;gap:10px}.bar,.rule{display:flex;gap:10px;align-items:center;margin:10px 0}.rule>*{flex:1;min-width:0}.rule button{flex:none}
+#builder{background:white;border:1px solid #dfe4ec;border-radius:16px;padding:20px}
+#builder button:not(#run){color:#3544bc;background:#eff1fd}#builder select,#builder input{max-width:100%;padding:10px}
+#builder label{display:grid;gap:4px}textarea{width:100%;padding:12px;background:#152039;color:#e3edff;border-radius:10px;font:14px/1.6 monospace}
+main{overflow:auto;max-height:65vh}table{width:100%;border-collapse:collapse;background:white}td,th{text-align:left;padding:12px;border-bottom:1px solid #dde4ee;max-width:420px;overflow-wrap:anywhere}th{position:sticky;top:0;background:#e9edfa}
+@media(max-width:680px){.rule{display:grid;grid-template-columns:1fr auto}.rule>*{width:100%}}
+article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-width:621px){article{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#duplicates{background:white;border:1px solid #dfe4ec;border-radius:12px;padding:14px}summary{cursor:pointer;font-weight:600}#duplicates ul{max-height:14rem;overflow:auto}#review .bar{flex-wrap:wrap}#all{background:#e2e7fb;color:#263591}#status{font-weight:600}
+#columns{width:100%;max-height:18rem;overflow:auto;background:white;border-radius:12px;padding:12px}#columns label{display:block;padding:6px;overflow-wrap:anywhere}#extract{max-width:100%}
+#mapper{background:white;border:1px solid #dfe4ec;border-radius:14px;padding:16px;margin:12px 0}
+.mapping>*{min-width:0;overflow-wrap:anywhere}.mapping small{display:block}
+#mapper pre{overflow:auto;max-height:300px;padding:14px;background:#152039;color:#e3edff;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+#mapper button{margin:8px 0}#mapper details{margin:10px 0}#mapper .scroll{overflow:auto;max-height:300px}
+#wikiOptions>label{max-width:100%}
+#columns{max-height:none;box-sizing:border-box;border:1px solid #dfe4ec}
+#columns label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 10px;padding:12px;border:1px solid #dfe4ec;border-radius:10px;margin:6px 0;cursor:pointer}
+#columns label:has(:checked){background:#eff1ff;border-color:#404bcc}
+#columns input{margin:2px 0}#columns small{grid-column:2;font-size:14px}
+#columns details{margin:14px 0 4px}#columns summary{font-size:14px}
+#columns details>div{max-height:18rem;overflow:auto}
+#previewList{width:100%}
+#changes{background:#edf1ff;color:#253672;border-radius:12px;padding:14px;overflow-wrap:anywhere;margin:12px 0}
+#changes ol{margin:8px 0 0;padding-left:24px}
+#entries{border:1px solid #dfe4ec;border-radius:12px;max-height:55vh}
+#entries table{border-collapse:separate;border-spacing:0;font-size:14px}
+#entries :is(th,td){min-width:145px;max-width:290px;padding:10px;text-align:left}
+#entries th{z-index:2}#entries small{display:block;color:#35458f;font-weight:500}
+#entries tbody tr:nth-child(even){background:#f6f8fc}
+#entries tr>:first-child{position:sticky;left:0;box-shadow:1px 0 #dce1ed;min-width:138px;max-width:175px}
+#entries td:first-child{background:white;z-index:1}#entries th:first-child{z-index:3}
+#entries label{display:flex;align-items:center;gap:6px;cursor:pointer}
+#entries input{flex:none;margin:0}#entries td:has(input:not(:checked))~td{color:#697383}
+#review .bar{flex-wrap:wrap}#review select{max-width:100%}
+#feedback{margin:8px 0;padding:12px;background:#edf1ff;color:#253672;overflow-wrap:anywhere;border-radius:8px}
+#feedback.error{background:#ffeded;color:#922627}
+#approval,#feedback{scroll-margin:20px}
+#mapping{margin:16px 0;background:white;border-radius:14px;padding:14px;border:1px solid #dfe4ec}
+#mapping h2{font-size:20px;margin:0}
+#mapping p{margin:6px 0 12px;font-size:14px}
+#mapping .editor,#mapping .fixed{display:grid;grid-template-columns:1.5fr 1.4fr 1.4fr 1fr;gap:10px;align-items:center;padding:12px 0;border-top:1px solid #dfe4ec}
+#mapping .fixed{grid-template-columns:1fr 1fr}
+#mapping .route{grid-column:1/-1;color:#263591;font-weight:600;overflow-wrap:anywhere}
+#mapping label{display:grid;gap:4px;color:#51617b;min-width:0}
+#mapping input,#mapping select{width:100%;padding:9px;min-width:0}
+#mapping small{font-weight:400}
+@media(max-width:740px){#mapping .editor,#mapping .fixed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#mapping strong,#mapping .mapping label:first-of-type{grid-column:1/-1}
+#mapping .fixed span{grid-column:1/-1;overflow-wrap:anywhere}}
+</style>
+<link rel="stylesheet" href="/app.css">
+<header></header><script src="/shell.js"></script>
+<style>
+body{max-width:1020px;padding-bottom:24px}
+#workflow{max-width:860px;margin:auto}
+#steps{display:flex;list-style:none;padding:0;gap:8px;margin:26px 0 16px}
+#steps li{flex:1;padding:8px 0;border-bottom:3px solid #dfe4ee;color:#637189;font-size:14px;font-weight:600}
+#steps li[aria-current]{color:var(--accent);border-color:var(--accent)}
+#steps li.done{border-color:#5cb597;color:#21664f}
+h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.04em;margin:16px 0 6px}
+p{margin:6px 0 14px}
+#status{font-size:14px;font-weight:500;overflow-wrap:anywhere}
+#status:empty{display:none}
+#status.loading,#status.error{background:#e8edff;color:#293893;position:sticky;top:8px;z-index:6;border-radius:10px;padding:12px}
+#status.error{background:#ffeded;color:#922627;position:static}
+.card{padding:20px;border:1px solid var(--line);border-radius:15px;background:white;margin:14px 0}
+#sourceBox>label,#review>label,#wikiOptions>label{display:block;color:var(--ink);font-weight:650;width:100%}
+#sourceBox select,#type{display:block;margin:6px 0 12px;width:100%;font-size:16px;background:white;color:var(--ink)}
+#sourceBox #local{font-weight:400}
+#sourceBox form{padding:0;margin:6px 0 0;border:0;border-radius:0}
+form input{width:100%}
+#sourceBox p,#review p{font-size:14px}
+#sourceBox #columns{border:0;padding:0}
+#type:invalid{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+#review>label span{font-size:13px;color:var(--accent)}
+#duplicates{background:#f6f8fc;font-size:14px;padding:10px;overflow-wrap:anywhere}
+#duplicates ul{padding-left:20px}
+#duplicates li{margin-bottom:6px}
+#tableNote{font-size:14px;color:var(--muted)}
+#selectionBar{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+#all,#back{background:#edf0fa;color:#28378f;font-size:14px;padding:10px 14px}
+#entries{max-height:44vh}
+#actions{position:sticky;bottom:0;background:#fff;z-index:4;display:grid;grid-template-columns:1fr auto auto;gap:10px;border:1px solid var(--line);padding:12px;border-radius:14px;box-shadow:0 -4px 18px #17233c08;margin:14px 0}
+#saveHelp{font-size:14px;color:var(--muted)}
+#saveHelp.blocked{color:#93450d;font-weight:600}
+#mapping details{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+#mapping details .editor{border-top:0;padding:10px 0 0}
+#mapping summary{font-size:15px;color:#253672}
+#mapping summary small{color:var(--muted);font-size:13px;margin:3px 0 0 18px}
+#mapping .fixed{font-size:14px}
+#mapping .fixed strong{font-size:14px}
+#mapping .editor strong{font-size:14px}
+#mapping>details:last-child{padding-bottom:0}
+#changes{font-size:14px}
+#approveBox{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;background:var(--tint);padding:13px;border-radius:10px;font-weight:600}
+input[type=checkbox]{flex:none;margin:2px 3px 0 0}
+#trackingWarning{background:#fff5da;padding:10px;color:#804600;border-radius:8px}
+#summary p{font-size:14px;font-weight:400}
+#summary{font-size:17px;font-weight:650;margin-bottom:12px;overflow-wrap:anywhere}
+#ddl{font-size:13px}
+#mapper table{font-size:14px}
+#mapper th,#mapper td{min-width:116px}
+#mapper .scroll{border:1px solid var(--line);border-radius:8px}
+footer{font-size:12px;margin:30px auto;max-width:860px}
+@media(max-width:680px){
+ #steps{gap:4px;margin:12px 0}
+ #steps li{font-size:12px}
+ #steps li::first-letter{font-weight:700}
+ #actions{grid-template-columns:auto 1fr;bottom:env(safe-area-inset-bottom);padding:10px}
+ #actions #saveHelp{grid-column:1/-1}
+ #approveBox{padding:9px}
+ #actions button{font-size:15px}
+ .card{padding:14px}
+ #mapping select,#mapping input{font-size:16px}
+ #entries :is(th,td){min-width:120px;padding:8px}
+ #entries tr>:first-child{min-width:112px}
+ #mapping .fixed{display:block}
+ #mapping .fixed span{display:block}
+}
+</style>
+<div id="workflow" inert>
+<ol id="steps" aria-label="Import progress"><li>1 Source</li><li>2 Entries</li><li>3 Columns</li><li>4 Confirm</li></ol>
+<h1 tabindex="-1">Choose a source</h1>
+<p id="status" role="status">Loading importer…</p>
+<div id="sourceBox" class="card">
+<label>Data source<select id="provider"><option value="wikipedia">Wikipedia URL</option><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikidata">Wikidata · Query builder</option></select></label>
+<label id="local" hidden><input type="checkbox" id="csv"> Use local CSV review instead of Supabase</label>
+<div id="wikiOptions" class="bar" hidden><label>Extract<select id="extract">
+<option value="subject">Article or category members</option>
+<option value="list">List or table entries</option>
+<option value="links">Article and all linked articles</option>
+</select></label></div>
+<p id="intro"></p>
+<form id="searchForm"><input aria-label="Wikipedia URL" required maxlength="2048"><button>Preview entries</button></form>
+<div id="columns" hidden></div><button form="searchForm" id="previewList" hidden>Preview entries</button>
+</div>
+<div id="builder" hidden></div>
+<div id="review" class="card" hidden>
+<label for="type">Entity type <span>Required</span></label>
+<select id="type" required aria-describedby="typeHelp"></select>
+<p id="typeHelp">Choose what these entries represent, for example city or actor.</p>
+<details id="duplicates"><summary></summary><ul></ul></details>
+</div>
+<div id="mapping" hidden></div>
+<div id="changes" hidden></div>
+<div id="selectionBar" hidden><strong id="count"></strong><button id="all">Select all</button></div>
+<div id="tableNote" hidden></div>
+<main></main>
+<div id="mapper" hidden>
+<div id="summary"></div>
+<div class="scroll"><table id="samples"></table></div>
+<div id="approval" hidden>
+<h3>Destinations and SQL</h3><pre id="ddl"></pre>
+<details><summary>Mapped values · first five selected rows</summary><pre id="payload"></pre></details>
+
+</div>
+<p id="trackingWarning" hidden>History is unavailable. This import may not be reversible. <a href="/history.html">Set up history</a></p>
+</div>
+<section id="actions" hidden><label id="approveBox" hidden><input type="checkbox" id="approve"> I approve these mappings and schema changes.</label><div id="saveHelp" role="status"></div><button id="back">Back</button><button id="next">Map columns</button><button id="plan">Review import</button><button id="save" disabled>Confirm import</button></section>
+</div>
+<footer hidden>Credits · <a href="https://restcountries.com/">REST Countries</a> · <a href="https://www.themoviedb.org/">The Movie Database</a><br>This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
+<script type="module" src="/ui.js"></script></html>
