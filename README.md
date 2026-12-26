@@ -35,15 +35,15 @@ Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored
 
 ## GitHub Pages and Vercel
 
-The site is readable by anyone who can reach Pages. Only the API has password protection. Use a dedicated Vercel project for this backend, never the main quiz project. Do not connect Vercel Git auto-deployment to this repository. Only the Actions workflow should deploy the staged backend.
+The site is readable by anyone who can reach Pages. Supabase Auth protects the API. Use a dedicated Vercel project for this backend, never the main quiz project. Do not connect Vercel Git auto-deployment to this repository. Only the Actions workflow should deploy the staged backend.
 
 1. In GitHub Settings → Pages select GitHub Actions. A private repository requires a plan with Pages support. Keep the repo private.
 2. In Vercel create a standalone empty project (Other preset, root directory, no custom build command). You can also run npx vercel link from a new empty directory and create a project there. Get its projectId and orgId from .vercel/project.json and a scoped token from https://vercel.com/account/tokens. Use the stable production vercel.app domain.
-3. Under Settings → Secrets and variables → Actions → Secrets add VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID and DASHBOARD_PASSWORD. Use a unique random password of at least 20 printable ASCII characters without spaces, preferably 32 or more. Anyone with this password can read all enabled quiz tables and use the provider quotas. Do not use a provider key as the password.
+3. In the github-pages environment set VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID. Add ADMIN_EMAILS as a secret with comma-separated approved Google emails. Empty lists deny all API access. Enable Google under Supabase Authentication → Providers. Add https://wolfer10.github.io/quickfire-importer/ to Supabase redirect URLs and https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/callback to Google OAuth redirect URIs.
 4. Add TMDB_READ_TOKEN, RESTCOUNTRIES_API_KEY and SUPABASE_SECRET_KEY for their respective features. Use the secret key for the existing quiz project only. The key has elevated access and must stay server-side. Do not add these as variables, commit .env files or paste secrets into chat.
-5. Under Variables add API_ORIGIN equal to your production origin, for example https://your-project.vercel.app without a trailing slash. This is public. Production must allow the browser to reach the password-protected handler.
+5. Under Variables add API_ORIGIN equal to your production origin, for example https://your-project.vercel.app without a trailing slash. This is public. Production must allow the browser to reach the authenticated handler.
 6. Run Deploy Quickfire from Actions on main. Before API_ORIGIN is configured only tests run. Rerun after changing secrets. Later pushes to main deploy automatically. The site uses https://wolfer10.github.io/quickfire-importer/ and only accepts this Pages origin. Update the workflow if switching domains.
-7. Verify the dashboard, table browser and provider searches. The password stays in page memory, so each new page asks again. CSV writes and local snapshots are available only in the local app. Hosted tables use schema.mjs, a list of allowed table and column names with no records. Live queries may hit Vercel response-size or execution limits on large tables.
+7. Verify the dashboard, table browser and provider searches. Google sign-in persists in the current tab. CSV writes and local snapshots are available only in the local app. Hosted tables use schema.mjs, a list of allowed table and column names with no records. Live queries may hit Vercel response-size or execution limits on large tables.
 
 Local build check: set API_ORIGIN to a valid HTTPS vercel.app origin and run node hosting/build.mjs in a clean checkout. Only _site is for Pages. Never publish the repository root or the local snapshots. Do not add data or secrets to _site or _backend.
 
@@ -51,4 +51,4 @@ Deploy Quickfire runs tests and checks both build outputs on pull requests and p
 
 ### Environment settings
 
-Use Settings → Environments → github-pages for the Vercel credentials, dashboard password and provider secrets. Set API_ORIGIN as an environment variable or repository variable. Only the public HTTPS API origin enters the Pages bundle. The github-pages job publishes the validated artifact without receiving backend secrets.
+Use Settings → Environments → github-pages for the Vercel credentials, ADMIN_EMAILS and provider secrets. Set API_ORIGIN as an environment variable or repository variable. The API origin and Supabase publishable key are public. The github-pages job publishes the validated artifact without receiving backend secrets.

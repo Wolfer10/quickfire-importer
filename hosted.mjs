@@ -1,4 +1,3 @@
-import {timingSafeEqual,createHash} from 'node:crypto'
 import {search} from './server.mjs'
 import {tableView} from './tables.mjs'
 import {dashboard} from './dashboard.mjs'
@@ -6,7 +5,7 @@ import {actors} from './actors.mjs'
 import {runQuery} from './wikidata.mjs'
 import {lookupCountries} from './countries.mjs'
 
-const digest=s=>createHash('sha256').update(s).digest()
+
 export default async function handler(req,res){
  const origin=process.env.PAGES_ORIGIN
  const fail=(status,error)=>res.status(status).json({error})
@@ -18,9 +17,19 @@ export default async function handler(req,res){
  res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')
  if(req.method==='OPTIONS')return res.status(204).end()
  if(req.method!=='POST')return fail(405,'POST required')
- const password=process.env.DASHBOARD_PASSWORD
- if(!password||password.length<20)return fail(503,'Configure a strong dashboard password.')
- if(!timingSafeEqual(digest(req.headers.authorization||''),digest('Bearer '+password)))return fail(401,'Incorrect dashboard password.')
+ const auth=req.headers.authorization||''
+ if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')
+ const allowed=(process.env.ADMIN_EMAILS||'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean)
+ if(!allowed.length)return fail(403,'Set ADMIN_EMAILS in the github-pages environment.')
+ try{
+   const result=await fetch('https://yspgqxdtgcrtfyzgbxxq.supabase.co/auth/v1/user',{
+     headers:{apikey:'sb_publishable_6FRN_Gm0KmZBM_myI7RUCA_dAKA16oC',Authorization:auth},redirect:'error',signal:AbortSignal.timeout(10000)})
+   if(!result.ok)return fail(401,'Invalid session.')
+   const user=await result.json()
+   const email=user.email?.toLowerCase()
+   if(!user.email_confirmed_at||!allowed.includes(email)||!user.identities?.some(i=>i.provider==='google'&&i.identity_data?.email?.toLowerCase()===email&&i.identity_data?.email_verified===true))
+     return fail(403,'This account is not approved.')
+ }catch{return fail(503,'Cannot verify session.')}
  try{
    const {route,input}=req.body||{}
    if(!input||typeof input!=='object'||JSON.stringify(input).length>64000)return fail(400,'Invalid input')

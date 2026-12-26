@@ -5,7 +5,7 @@ await mkdir('_site',{recursive:true})
 for(const file of ['index.html','database.html','tables.html','database.js','tables.js','pager.js','ui.js','builder.mjs','query.mjs','sources.mjs']){
  let content=await readFile(file,'utf8')
  if(file.endsWith('.html'))content=content.replaceAll('href="/','href="./').replaceAll('src="/','src="./')
-   .replace('<header>',`<meta name="api-origin" content="${origin.origin}"><script src="./connect.js"></script><header>`)
+   .replace('<header>',`<meta name="api-origin" content="${origin.origin}"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" integrity="sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6" crossorigin="anonymous"></script><script src="./connect.js"></script><header>`)
    .replace('</style>','section,article input[type=checkbox]{display:none!important}</style>')
    .replace('before adding a movie to the local review queue','in this read-only preview')
  else content=content.replaceAll('await fetch(','await window.callImporter(')

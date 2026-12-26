@@ -49,25 +49,21 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
           RESTCOUNTRIES_API_KEY: ${{ secrets.RESTCOUNTRIES_API_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           echo '## Deployment configuration' >> "$GITHUB_STEP_SUMMARY"
           ready=true
-          for name in API_ORIGIN VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID DASHBOARD_PASSWORD; do
+          for name in API_ORIGIN VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
             if [[ -z "${!name}" ]]; then
               echo "::warning::Missing $name"
               echo "- Missing required setting: $name" >> "$GITHUB_STEP_SUMMARY"
               ready=false
             fi
           done
-          if [[ -n "$DASHBOARD_PASSWORD" && ${#DASHBOARD_PASSWORD} -lt 20 ]]; then
-            echo "::error::Dashboard password must be at least 20 characters"
-            exit 1
-          fi
-          for name in TMDB_READ_TOKEN RESTCOUNTRIES_API_KEY SUPABASE_SECRET_KEY; do
+          for name in ADMIN_EMAILS TMDB_READ_TOKEN RESTCOUNTRIES_API_KEY SUPABASE_SECRET_KEY; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::Missing optional setting $name"
               echo "- Optional integration unavailable: $name" >> "$GITHUB_STEP_SUMMARY"
@@ -96,23 +92,22 @@ jobs:
         env:
           API_ORIGIN: ${{ vars.API_ORIGIN }}
       - run: npm install --global vercel@69.10.0
-      - name: Deploy password-protected API
+      - name: Deploy Supabase-authenticated API
         working-directory: _backend
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
           RESTCOUNTRIES_API_KEY: ${{ secrets.RESTCOUNTRIES_API_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           set -eu
           test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID" && test -n "$VERCEL_PROJECT_ID" || { echo "Missing Vercel credentials"; exit 1; }
-          test "${#DASHBOARD_PASSWORD}" -ge 20 || { echo "Set a random dashboard password of 20+ characters"; exit 1; }
           vercel deploy --prod --yes --token "$VERCEL_TOKEN" \
             --env "PAGES_ORIGIN=https://wolfer10.github.io" \
-            --env "DASHBOARD_PASSWORD=$DASHBOARD_PASSWORD" \
+            --env "ADMIN_EMAILS=$ADMIN_EMAILS" \
             --env "TMDB_READ_TOKEN=$TMDB_READ_TOKEN" \
             --env "RESTCOUNTRIES_API_KEY=$RESTCOUNTRIES_API_KEY" \
             --env "SUPABASE_SECRET_KEY=$SUPABASE_SECRET_KEY"
