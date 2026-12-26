@@ -13,11 +13,9 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 #duplicates{background:white;border:1px solid #dfe4ec;border-radius:12px;padding:14px}summary{cursor:pointer;font-weight:600}#duplicates ul{max-height:14rem;overflow:auto}#review .bar{flex-wrap:wrap}#all{background:#e2e7fb;color:#263591}#status{font-weight:600}
 #columns{width:100%;max-height:18rem;overflow:auto;background:white;border-radius:12px;padding:12px}#columns label{display:block;padding:6px;overflow-wrap:anywhere}#extract{max-width:100%}
 #mapper{background:white;border:1px solid #dfe4ec;border-radius:14px;padding:16px;margin:12px 0}
-#mapper .mapping{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:8px;align-items:center;margin:10px 0}
 .mapping>*{min-width:0;overflow-wrap:anywhere}.mapping small{display:block}
 #mapper pre{overflow:auto;max-height:300px;padding:14px;background:#152039;color:#e3edff;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 #mapper button{margin:8px 0}#mapper details{margin:10px 0}#mapper .scroll{overflow:auto;max-height:300px}
-@media(max-width:720px){#mapper .mapping{grid-template-columns:1fr 1fr}.mapping strong{grid-column:1/-1}}
 #wikiOptions>label{max-width:100%}
 #columns{max-height:none;box-sizing:border-box;border:1px solid #dfe4ec}
 #columns label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 10px;padding:12px;border:1px solid #dfe4ec;border-radius:10px;margin:6px 0;cursor:pointer}
@@ -41,6 +39,18 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 #feedback{margin:8px 0;padding:12px;background:#edf1ff;color:#253672;overflow-wrap:anywhere;border-radius:8px}
 #feedback.error{background:#ffeded;color:#922627}
 #approval,#feedback{scroll-margin:20px}
+#mapping{margin:16px 0;background:white;border-radius:14px;padding:14px;border:1px solid #dfe4ec}
+#mapping h2{font-size:20px;margin:0}
+#mapping p{margin:6px 0 12px;font-size:14px}
+#mapping .mapping,#mapping .fixed{display:grid;grid-template-columns:1.5fr 1.4fr 1.4fr 1fr;gap:10px;align-items:center;padding:12px 0;border-top:1px solid #dfe4ec}
+#mapping .fixed{grid-template-columns:1fr 1fr}
+#mapping .route{grid-column:1/-1;color:#263591;font-weight:600;overflow-wrap:anywhere}
+#mapping label{display:grid;gap:4px;color:#51617b;min-width:0}
+#mapping input,#mapping select{width:100%;padding:9px;min-width:0}
+#mapping small{font-weight:400}
+@media(max-width:740px){#mapping .mapping,#mapping .fixed{grid-template-columns:1fr 1fr}
+#mapping strong,#mapping .mapping label:first-of-type{grid-column:1/-1}
+#mapping .fixed span{grid-column:1/-1;overflow-wrap:anywhere}}
 </style>
 <header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select></header>
 <h1>Import movie titles</h1>
@@ -56,12 +66,13 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 <details id="duplicates"><summary></summary><ul></ul></details>
 <div class="bar"><label>Import as <select id="type"></select></label><span>Supabase · Needs review · Missing translations reuse the available name</span></div>
 </div>
+<div id="mapping" hidden></div>
 <div id="changes" hidden aria-live="polite"></div>
 <div id="tableNote" hidden></div>
 <main></main>
 <div id="mapper" hidden>
 <details><summary>Base database fields · first five new entries</summary><div class="scroll"><table id="samples"></table></div></details>
-<div id="mapping"></div>
+
 <button id="plan" hidden>Review changes and SQL</button>
 <div id="feedback" role="status" hidden></div>
 <div id="approval" hidden><h3>Import plan</h3><div id="summary"></div>

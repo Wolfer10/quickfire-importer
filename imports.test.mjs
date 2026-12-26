@@ -77,14 +77,18 @@ test('list scan requests rendered article content and resolves only selected tit
 
 import {suggest,convert} from './mapping.mjs'
 const catalog={tables:{city:{item_id:'bigint',latitude:'numeric'}},predicates:{population:'integer'},saved:{}}
-test('suggestions prefer remembered mappings, existing fields and typed predicates',()=>{
+test('physical columns are preferred over implicit facts, attributes and lookups',()=>{
  const field=name=>suggest(name,['123'],'city','wikipedia',catalog)
- assert.equal(field('Vármegye').mode,'lookup')
+ assert.equal(field('Vármegye').mode,'column')
  assert.equal(field('Szélesség').type,'numeric')
- assert.equal(field('Népesség (2024)').mode,'fact')
+ assert.equal(field('Népesség (2024)').mode,'column')
  assert.equal(field('Terület (km²)').name,'area_km2')
  const saved={'city:wikipedia:Vármegye':{mode:'attribute',name:'county',type:'text'}}
- assert.equal(suggest('Vármegye',[],'city','wikipedia',{...catalog,saved}).mode,'attribute')
+ assert.deepEqual(suggest('Vármegye',[],'city','wikipedia',{...catalog,saved}),{mode:'column',name:'county',type:'text'})
+ assert.deepEqual(field('Irányítószám'),{mode:'column',name:'postal_code',type:'text'})
+ assert.equal(convert('0123',field('Irányítószám').type),'0123')
+ assert.equal(suggest('Town',['Sample'],'unknown','wikipedia',catalog).mode,'ignore')
+ assert.equal(suggest('Title',['Sample'],'city','wikipedia',catalog).mode,'column')
  assert.equal(convert('1 234,56','numeric'),'1234.56')
  assert.throws(()=>convert('2024-02-31','date'))
  assert.throws(()=>convert('123456','smallint'))

@@ -17,7 +17,7 @@ function clear(){
  find("#saveHelp").hidden=true
  list.removeAttribute("id")
  find("#changes").hidden=find("#tableNote").hidden=true
- mapper.hidden=true
+ mapper.hidden=mapping.hidden=true
  mapping.replaceChildren()
  invalidate()
  list.replaceChildren()
@@ -91,6 +91,7 @@ function showGroups(groups){
   box.type='checkbox'
   box.titles=group.titles
   box.fields=group.fields
+  box.header=group.header
   box.checked=group===primary
   const heading=document.createElement('strong')
   heading.textContent=group.label+' · '+group.titles.length+' linked '+(group.titles.length===1?'name':'names')
@@ -153,11 +154,11 @@ async function request(path,data){
 }
 async function busy(task){
  if(picker.disabled)return
- picker.disabled=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=true
+ picker.disabled=mapping.inert=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=true
  statusLine.textContent='Working…'
  try{await task()}catch(e){statusLine.textContent=e.message}
  finally{
-  picker.disabled=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=false
+  picker.disabled=mapping.inert=mapper.inert=builder.inert=form.inert=list.inert=review.inert=csv.disabled=find('#wikiOptions').inert=find('section').inert=false
   update()
  }
 }
@@ -169,7 +170,7 @@ form.onsubmit=e=>{
  busy(async()=>{
   clear()
   const q=term.value
-  let rows=[]
+  let rows=[],nameField=source==='wikipedia'?'Article title':'Name'
   if(source==='wikipedia'){
    if(extract.value==='list'){
     if(columns.hidden){
@@ -179,6 +180,7 @@ form.onsubmit=e=>{
      return
     }
     const groups=Array.from(columns.querySelectorAll(':checked'))
+    nameField=[...new Set(groups.map(box=>box.header||'List entry'))].join(' / ')
     const fields=new Map()
     for(const box of groups)for(const title of box.titles){
      const values=box.fields?.get(title)||{}
@@ -219,7 +221,7 @@ form.onsubmit=e=>{
   statusLine.textContent='Comparing '+rows.length+' entries with Supabase…'
   const result=await request('/preview',{rows})
   const {catalog}=await request('/catalog',{})
-  preview={rows,...result,catalog}
+  preview={rows,...result,catalog,nameField}
   const {fresh,duplicates,types}=result
   const skipped=duplicates.length+(duplicates.length===1?' duplicate':' duplicates')
   statusLine.textContent=rows.length+' found · '+fresh.length+' new · '+skipped
@@ -231,11 +233,9 @@ form.onsubmit=e=>{
   }))
   review.hidden=false
   type.replaceChildren(new Option('Choose entity type',''),...types.map(t=>new Option(t.type_key,t.id)))
-  type.disabled=!fresh.length
-  if(fresh.length){
-   showSamples()
-   renderEntries()
-  }
+  type.disabled=false
+  showSamples()
+  if(fresh.length)renderEntries()
   find('section').hidden=!fresh.length
  })
 }
@@ -309,9 +309,9 @@ function listGroups({html,origin}){
   }
  }
  const groups=[]
- function add(label,values,suggested=false,fields){
+ function add(label,values,suggested=false,fields,header){
   const titles=[...new Set(values.filter(Boolean))]
-  if(titles.length)groups.push({label,titles,suggested,fields})
+  if(titles.length)groups.push({label,titles,suggested,fields,header})
  }
  let n=0
  for(const table of doc.querySelectorAll('table')){
@@ -351,7 +351,7 @@ function listGroups({html,origin}){
     })
     fields.set(title,Object.fromEntries(entries))
    })
-   add('Table '+n+' · '+name,items,/^(név|name|(?:város|település|city|town)(?: neve| name)?)$/i.test(name),fields)
+   add('Table '+n+' · '+name,items,/^(név|name|(?:város|település|city|town)(?: neve| name)?)$/i.test(name),fields,name)
   })
  }
  let k=0
@@ -384,11 +384,12 @@ function selection(){
  return {rows,revision,selected,type:type.value,mappings:choices()}
 }
 function showSamples(){
- mapper.hidden=false
+ mapper.hidden=!preview.fresh.length
  const table=find('#samples')
  table.replaceChildren()
  const {rows,samples,fresh}=preview
- preview.fields=[...new Set(fresh.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
+ preview.indices=fresh.length?fresh:rows.map((_,i)=>i)
+ preview.fields=[...new Set(preview.indices.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
  const records=samples.map(sample=>Object.values(sample))
  for(const values of [Object.keys(samples[0]||{}),...records]){
   const tr=table.insertRow()
@@ -399,22 +400,41 @@ function showSamples(){
 function renderMappings(){
  invalidate()
  mapping.replaceChildren()
- if(!preview?.fresh.length)return
- const {catalog,fields,rows,fresh}=preview
+ if(!preview)return
+ mapping.hidden=false
+ const {catalog,fields,rows,indices,nameField}=preview
  const entity=preview.types.find(t=>String(t.id)===type.value)?.type_key
- if(!catalog){
-  mapping.textContent='Base fields only. Install the Supabase import migration to map extra fields.'
+ const heading=document.createElement('h2')
+ heading.textContent=(source==='wikipedia'?'Wikipedia':'API')+' → Database'
+ const help=document.createElement('p')
+ help.textContent=!catalog?'Base fields only. Install the Supabase import migration to map extra fields.':
+  !entity?'Choose an entity type above to map the remaining fields.':
+  !preview.fresh.length?'All rows are duplicates. These suggestions do not change existing records.':
+  'Check each destination. New columns are created only after approval.'
+ mapping.append(heading,help)
+ function fixed(from,to){
+  const line=document.createElement('div')
+  line.className='fixed'
+  const title=document.createElement('strong')
+  title.textContent=from
+  const destination=document.createElement('span')
+  destination.textContent='→ '+to
+  line.append(title,destination)
+  mapping.append(line)
+ }
+ fixed(nameField+' · Hungarian','quiz_item.name_hu')
+ fixed(source==='wikipedia'?'English article title':'English name','quiz_item.name_en')
+ fixed('Source URL','quiz_item.source_url')
+ if(!entity||!catalog){
+  for(const field of fields)fixed(field,catalog?'Choose entity type':'Ignored')
   return
  }
- if(!entity||!fields.length)return
  const cols=catalog.tables[entity]||{}
- const help=document.createElement('p')
- help.textContent='Map extra fields or ignore them. Existing '+entity+' columns: '+(Object.keys(cols).join(', ')||'none')+'. Lookup creates a shared label table and a foreign key.'
- mapping.append(help)
+ if(cols.item_id)fixed('Generated quiz_item.id',entity+'.item_id · automatic link')
  const used=new Set()
  for(const field of fields){
-  const values=fresh.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
-  if(!values.length)continue
+  const values=indices.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
+  if(!values.length){fixed(field,'No values · ignored');continue}
   const proposed=suggest(field,values,entity,source,catalog)
   if(used.has(proposed.name)){
    const year=field.match(/(?:19|20)\d{2}/)?.[0]
@@ -424,9 +444,17 @@ function renderMappings(){
   if(proposed.mode!=='ignore')used.add(proposed.name)
   const row=document.createElement('div')
   row.className='mapping'
-  row.innerHTML='<strong></strong><select></select><input placeholder="Destination"><select></select>'
-  const [label,mode,name,kind]=row.children
-  label.textContent=field
+  row.innerHTML='<div class="route"></div><strong></strong><label>Store as<select></select></label><label>Destination name<input placeholder="Destination"></label><label>Data type<select></select></label>'
+  const label=row.querySelector('strong'),name=row.querySelector('input')
+  const [mode,kind]=row.querySelectorAll('select')
+  const route=row.querySelector('.route')
+  const previous=catalog.saved[entity+':'+source+':'+field]
+  if(previous){
+   const history=document.createElement('small')
+   history.textContent='Last import mapping · '+destination(previous.mode,previous.name)
+   label.append(history)
+  }
+  label.prepend(field)
   const sample=document.createElement('small')
   sample.textContent=String(values[0]).slice(0,80)+' · '+values.length+' values'
   label.append(sample)
@@ -445,6 +473,13 @@ function renderMappings(){
   options.id='targets-'+mapping.children.length
   name.setAttribute('list',options.id)
   row.append(options)
+  function destination(action,key){
+   return {
+    column:entity+'.'+key,lookup:entity+'.'+key+'_id → qf_ref_'+key+'.label',
+    attribute:'item_attribute.attribute_key = '+key,
+    fact:'fact → predicate.'+key,ignore:'Ignored'
+   }[action]
+  }
   function refresh(){
    const existing=mode.value==='column'&&Object.hasOwn(cols,name.value)
    const fact=mode.value==='fact'&&catalog.predicates[name.value]
@@ -453,15 +488,18 @@ function renderMappings(){
    if(mode.value==='lookup')kind.value='text'
    name.disabled=mode.value==='ignore'
    kind.disabled=name.disabled||existing||!!fact||mode.value==='lookup'
-   hint.textContent=mode.value==='ignore'&&field==='wikidata_id'?'Already included in the Wikipedia stable key':
-    mode.value==='column'?(existing?'Existing column':'New column'):
-    mode.value==='lookup'?'qf_ref_'+name.value+' → '+entity+'.'+name.value+'_id':''
+   const dest=name.value.trim()
+   const target=destination(mode.value,dest)
+   route.textContent=field+' → '+target
+   hint.textContent=mode.value==='ignore'&&field==='wikidata_id'?'Included in quiz_item.stable_key':
+    mode.value==='column'?(existing?'Existing column':'New column'):''
    const targets=mode.value==='fact'?catalog.predicates:mode.value==='column'?cols:{}
    options.replaceChildren(...Object.keys(targets).filter(k=>!k.endsWith('_id')).map(k=>new Option(k,k)))
   }
   mode.onchange=name.oninput=refresh
   refresh()
   row.read=()=>({field,mode:mode.value,name:name.value.trim(),type:kind.value})
+  if(!preview.fresh.length)for(const control of [mode,name,kind])control.disabled=true
   mapping.append(row)
  }
 }
@@ -493,7 +531,7 @@ function renderEntries(){
  const note=find('#tableNote')
  note.hidden=false
  const hasDetails=fields.some(field=>field!=='wikidata_id')
- note.textContent=fresh.length+' new entries · '+(hasDetails?'Scroll across for all fields. Change mappings below the table.':
+ note.textContent=fresh.length+' new entries · '+(hasDetails?'Scroll across for all fields. Change mappings above the table.':
   'Only names and source identifiers were found. No other source fields were extracted.')
  const table=document.createElement('table')
  table.setAttribute('aria-label','New entries and source values')
