@@ -18,16 +18,24 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 #mapper pre{overflow:auto;max-height:300px;padding:14px;background:#152039;color:#e3edff;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 #mapper button{margin:8px 0}#mapper details{margin:10px 0}#mapper .scroll{overflow:auto;max-height:300px}
 @media(max-width:720px){#mapper .mapping{grid-template-columns:1fr 1fr}.mapping strong{grid-column:1/-1}}
+#wikiOptions>label{max-width:100%}
+#columns{max-height:none;box-sizing:border-box;border:1px solid #dfe4ec}
+#columns label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 10px;padding:12px;border:1px solid #dfe4ec;border-radius:10px;margin:6px 0;cursor:pointer}
+#columns label:has(:checked){background:#eff1ff;border-color:#404bcc}
+#columns input{margin:2px 0}#columns small{grid-column:2;font-size:14px}
+#columns details{margin:14px 0 4px}#columns summary{font-size:14px}
+#columns details>div{max-height:18rem;overflow:auto}
+#previewList{width:100%}
 </style>
 <header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select></header>
 <h1>Import movie titles</h1>
 <p>Search by English or Hungarian title and preview matches before importing.</p>
-<label id="local" hidden><input type="checkbox" id="csv"> Use local CSV review instead of Supabase</label><form><input aria-label="Movie title" placeholder="Try Son of Saul" required maxlength="160"><button>Search TMDB</button></form>
+<label id="local" hidden><input type="checkbox" id="csv"> Use local CSV review instead of Supabase</label><form id="searchForm"><input aria-label="Movie title" placeholder="Try Son of Saul" required maxlength="160"><button>Search TMDB</button></form>
 <div id="wikiOptions" class="bar" hidden><label>Extract <select id="extract">
 <option value="subject">Article or category members</option>
 <option value="list">List or table entries</option>
 <option value="links">Article and all linked articles</option>
-</select></label><div id="columns" hidden></div></div>
+</select></label><div id="columns" hidden></div><button form="searchForm" id="previewList" hidden>Preview import</button></div>
 <div id="builder" hidden></div><p id="status" role="status">TMDB may return the original title when a translation is missing.</p>
 <div id="review" hidden>
 <details id="duplicates"><summary></summary><ul></ul></details>

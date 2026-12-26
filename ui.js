@@ -55,15 +55,63 @@ configure()
 function resetColumns(){
  columns.replaceChildren()
  columns.hidden=true
+ find('#previewList').hidden=true
+ form.querySelector('button').hidden=false
 }
 term.oninput=extract.onchange=()=>{
  clear()
  resetColumns()
  const scan=source==='wikipedia'&&extract.value==='list'
+ if(source==='wikipedia')find('p').textContent=scan?'Choose the column containing the names. Other fields from each row are included for mapping.':'Paste an article or category URL. Categories include all direct articles.'
  form.querySelector('button').textContent=scan?'Find lists':local()?'Search':'Preview import'
  statusLine.textContent=scan?'Choose the column containing the names after scanning.':'Run a new search to refresh results.'
 }
-columns.onchange=()=>{clear();statusLine.textContent='Preview the selected columns to check duplicates.'}
+columns.onchange=()=>{clear();updateListCount()}
+function updateListCount(){
+ const count=new Set(Array.from(columns.querySelectorAll(':checked'),box=>box.titles).flat()).size
+ const button=find('#previewList')
+ button.disabled=!count
+ button.textContent=count?'Preview '+count+' '+(count===1?'entry':'entries'):'Preview import'
+ statusLine.textContent=count?'Preview checks for duplicates in Supabase. Nothing will be imported yet.':'Select a name column or list to continue.'
+}
+function showGroups(groups){
+ const ranked=groups.filter(g=>g.suggested).sort((a,b)=>b.titles.length-a.titles.length)
+ const primary=ranked.length===1||ranked[0]?.titles.length>ranked[1]?.titles.length?ranked[0]:null
+ const other=document.createElement('details')
+ const summary=document.createElement('summary')
+ const options=document.createElement('div')
+ other.append(summary,options)
+ for(const group of groups){
+  const label=document.createElement('label')
+  const box=document.createElement('input')
+  box.type='checkbox'
+  box.titles=group.titles
+  box.fields=group.fields
+  box.checked=group===primary
+  const heading=document.createElement('strong')
+  heading.textContent=group.label+' · '+group.titles.length+' linked '+(group.titles.length===1?'name':'names')
+  const sample=document.createElement('small')
+  sample.textContent=group.titles.slice(0,3).join(', ')
+  label.append(box,heading,sample)
+  if(group.fields){
+   const fields=new Set()
+   for(const values of group.fields.values())for(const key of Object.keys(values))fields.add(key)
+   const extra=document.createElement('small')
+   extra.textContent=fields.size?'Also available for mapping · '+[...fields].join(', '):'No additional table fields found.'
+   label.append(extra)
+  }
+  const secondary=primary?group!==primary:!group.fields&&groups.some(g=>g.fields)
+  ;(secondary?options:columns).append(label)
+ }
+ if(options.children.length){
+  summary.textContent='Other columns and lists ('+options.children.length+')'
+  columns.append(other)
+ }
+ columns.hidden=false
+ form.querySelector('button').hidden=true
+ find('#previewList').hidden=false
+ updateListCount()
+}
 
 function update(){
  if(source==='wikidata')return
@@ -117,19 +165,7 @@ form.onsubmit=e=>{
     if(columns.hidden){
      const groups=listGroups(await request('/search',{q,scan:true}))
      if(!groups.length)throw Error('No linked entries found in tables or lists.')
-     for(const group of groups){
-      const label=document.createElement('label')
-      const box=document.createElement('input')
-      box.type='checkbox'
-      box.titles=group.titles
-      box.fields=group.fields
-      box.checked=group.suggested
-      label.append(box,' '+group.label+' · '+group.titles.length+' · '+group.titles.slice(0,3).join(', '))
-      columns.append(label)
-     }
-     columns.hidden=false
-     form.querySelector('button').textContent='Preview import'
-     statusLine.textContent='Check the samples and select the columns or lists you want to import.'
+     showGroups(groups)
      return
     }
     const groups=Array.from(columns.querySelectorAll(':checked'))
@@ -311,7 +347,7 @@ function listGroups({html,origin}){
     })
     fields.set(title,Object.fromEntries(entries))
    })
-   add('Table '+n+' · '+name,items,/^(város|település|city|town)( neve| name)?$/i.test(name),fields)
+   add('Table '+n+' · '+name,items,/^(név|name|(?:város|település|city|town)(?: neve| name)?)$/i.test(name),fields)
   })
  }
  let k=0
