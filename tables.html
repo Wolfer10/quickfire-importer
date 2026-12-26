@@ -1,18 +1,118 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tables · Quickfire</title>
+<title>Database tables · Quickfire</title>
 <style>
-*{box-sizing:border-box}body{max-width:1180px;margin:auto;padding:32px 4%;font:15px/1.5 system-ui;color:#17233c;background:#f4f6fa}header,nav,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}a{color:#3847ca;text-decoration:none;font-weight:600}header{border-bottom:1px solid #d6deeb;padding-bottom:22px}h1{font-size:38px;letter-spacing:-1.6px;margin:32px 0 0}p,small,summary{color:#52617c}button,input,select{font:inherit;border:1px solid #d6deeb;border-radius:10px;padding:10px 14px;background:white;color:inherit;max-width:100%}input{flex:1;min-width:200px}button{cursor:pointer}button:disabled{opacity:.5}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}#stats button{text-align:left;padding:16px}button[aria-pressed=true]{background:#3847ca;color:white}strong{font-size:28px;display:block}main{overflow:auto;background:white;border-radius:12px;margin:16px 0}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:13px;border-bottom:1px solid #e8ecf3;vertical-align:top}th{font-size:13px;color:#52617c}td{max-width:320px;overflow-wrap:anywhere}summary{cursor:pointer;font-size:13px}span{background:#e8edf5;padding:4px 9px;border-radius:8px;white-space:nowrap;font-size:13px}.verified{background:#dbf5e9;color:#12654b}.human_review{background:#fff1ce;color:#885410}@media(max-width:680px){#stats{grid-template-columns:1fr 1fr}table{min-width:610px}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--accent:#3e49c5;--line:#dce2ed;--muted:#546580;--tint:#eef1ff}
+body{margin:auto;padding:26px 4%;max-width:1640px;background:#f5f7fb;color:#17233c;font:15px/1.5 system-ui,sans-serif}
+header,.bar,.tools,nav,.pages{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:18px;gap:12px 24px}
+header strong{letter-spacing:.13em;font-size:13px;margin-right:auto;color:var(--accent)}
+a{color:var(--accent);font-weight:600;text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.04em}
+h2{font-size:23px;letter-spacing:-.02em;overflow-wrap:anywhere;line-height:1.25}
+#info,small,.muted,summary,nav{color:var(--muted);font-size:14px}
+.bar,nav{justify-content:space-between}
+.bar{margin:22px 0}
+input,select,button,summary{font:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:white;color:inherit;min-width:0;max-width:100%}
+button,summary,select,input[type=checkbox]{cursor:pointer}
+button,summary{font-weight:600}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0 6px 0 0;vertical-align:middle}
+button:disabled{opacity:.5;cursor:default}
+button:hover:enabled,summary:hover{background:var(--tint)}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#refresh,nav [aria-current]{background:var(--accent);color:white;border-color:var(--accent)}
+#refresh:hover:enabled{background:#323db5}
+#toggle{display:none}
+.tableTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.layout{display:grid;grid-template-columns:244px minmax(0,1fr);gap:20px;align-items:start}
+.panel{padding:16px;background:white;border:1px solid var(--line);border-radius:14px;min-width:0}
+#filter{width:100%;margin-bottom:10px}
+aside{overflow:auto;max-height:62vh;margin-top:12px}
+aside button{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;padding:8px;font-size:14px;font-weight:450;border:0;text-align:left;overflow-wrap:anywhere}
+aside button[aria-pressed=true]{color:var(--accent);font-weight:650;background:var(--tint)}
+aside b{font-weight:500;font-size:12px;font-variant-numeric:tabular-nums}
+.tools{gap:8px;margin:16px 0}
+#search{flex:1;min-width:min(100%,160px)}
+#scope{max-width:215px}
+#chooser{position:relative}
+#chooser summary{color:var(--accent);font-size:14px}
+#choices{position:absolute;z-index:5;right:0;top:calc(100% + 6px);width:min(310px,80vw);max-height:48vh;overflow:auto;box-shadow:0 10px 24px #17233c20}
+#choices label{display:block;padding:7px 0;overflow-wrap:anywhere}
+#choices label:hover{color:var(--accent)}
+#showAll{width:100%;padding:6px}
+main{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:10px}
+table{width:100%;text-align:left;border-spacing:0;font-size:14px}
+th,td{padding:11px 14px;border-bottom:1px solid #e8ecf3;vertical-align:top;min-width:115px;max-width:320px}
+th{position:sticky;top:0;z-index:2;background:#eff2f8;font-size:13px;vertical-align:top}
+th button{display:flex;align-items:center;justify-content:space-between;gap:12px;background:none;border:0;padding:0;width:100%;white-space:nowrap}
+th button::after{content:'↕';color:#73809a}
+th[aria-sort]{background:#e5e9ff;color:var(--accent)}
+th[aria-sort=ascending] button::after{content:'↑'}
+th[aria-sort=descending] button::after{content:'↓'}
+th small,td small{display:block;font-size:12px;font-weight:450;margin-top:3px;overflow-wrap:anywhere}
+th .source{color:var(--accent)}
+td{background:white;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+td div{width:max-content;max-width:285px;white-space:pre-wrap}
+tr:hover td{background:#f8faff}
+tr:last-child td{border-bottom:0}
+tr>:first-child{position:sticky;left:0;z-index:1;border-right:1px solid var(--line)}
+tr>th:first-child{z-index:3}
+tr>td:first-child{font-weight:600}
+#message{text-align:center;padding:24px;color:var(--muted)}
+nav{margin-top:16px;gap:10px}
+.pages{gap:4px}
+nav button,nav select{padding:6px 10px}
+@media(max-width:850px){
+ body{padding:16px 3%}
+ .layout{display:block}
+ .panel{padding:12px}
+ #toggle{display:block;color:var(--accent);font-size:14px}
+ #tableList:not(.open){display:none}
+ aside{max-height:220px;margin-top:6px}
+ .panel+.panel{margin-top:12px}
+ header{gap:10px 16px;font-size:14px}
+ header strong{display:none}
+ header{font-size:13px;gap:8px 12px;padding-bottom:12px}
+ #refresh{font-size:13px;padding:8px 10px}
+ #info{font-size:12px}
+ h1{font-size:24px}
+ .tools{margin:12px 0}
+ #scope{max-width:100%;flex:1}
+ #search{flex-basis:100%}
+ #choices{max-width:80vw}
+ .bar{margin:18px 0}
+ th,td{padding:10px}
+ td div{max-width:180px}
+ tr>:first-child div{max-width:105px}
+ tr>th:first-child button{white-space:normal;overflow-wrap:anywhere;max-width:115px;text-align:left}
+ input[type=search],select{font-size:16px}
+}
 </style>
-<header><a href="/">← Quickfire importer</a><a href="/database.html">← Answer bank</a><a href="https://supabase.com/dashboard/project/yspgqxdtgcrtfyzgbxxq/editor" rel="noopener" target="_blank">Open Supabase ↗</a></header>
-
-<style>
-body{max-width:1600px}.layout{display:grid;grid-template-columns:255px minmax(0,1fr);gap:24px}aside{max-height:68vh;overflow:auto}aside button{display:flex;justify-content:space-between;width:100%;margin-bottom:4px;padding:8px;font-size:14px}aside button b{font-weight:400;opacity:.8}h2{margin:0}main{max-height:60vh}td{min-width:105px;max-width:320px}th{position:sticky;top:0;background:#e8edf5;white-space:nowrap}td div{width:max-content;max-width:290px;white-space:pre-wrap}#filter{width:100%;margin-bottom:8px}label{display:block;margin-bottom:12px}#empty{min-width:0}tr:hover{background:#f6f7ff}@media(max-width:760px){.layout{display:block}aside{max-height:170px;margin-bottom:18px}}
-</style>
-<h1>Database tables</h1><p id="info" role="status">Loading…</p>
-<div class="layout"><div><input id="filter" type="search" placeholder="Find a table" aria-label="Find a table">
-<label><input type="checkbox" id="empty"> Include empty tables</label><aside></aside></div>
-<div><div class="tools"><h2></h2><input id="search" type="search" placeholder="Search all columns" aria-label="Search rows"></div>
-<main><table><thead></thead><tbody></tbody></table></main>
-<nav></nav></div></div>
-<style>nav .pages{display:flex;flex-wrap:wrap;gap:4px}nav button,nav select{padding:7px 10px}nav button[aria-current]{background:#3847ca;color:white}nav label{margin:0}</style>
+<header><strong>QUICKFIRE</strong><a href="/">Importer</a><a href="/database.html">Answer bank</a><a href="/history.html">Import history</a><a href="https://supabase.com/dashboard/project/yspgqxdtgcrtfyzgbxxq/editor" rel="noopener" target="_blank">Supabase</a></header>
+<div class="bar"><div><h1>Database tables</h1><p id="info" role="status">Loading tables…</p></div><button id="refresh">Refresh</button></div>
+<div class="layout" hidden>
+<div class="panel" id="tableList">
+<input id="filter" type="search" placeholder="Find a table" aria-label="Find a table">
+<label class="muted"><input type="checkbox" id="empty">Include empty tables</label>
+<aside aria-label="Tables"></aside>
+</div>
+<div class="panel">
+<div class="tableTop"><div><h2 id="title"></h2>
+<p id="stats" class="muted"></p></div>
+<button id="toggle" aria-expanded="false" aria-controls="tableList">Change table</button></div>
+<div class="tools">
+<input id="search" type="search" placeholder="Search rows" aria-label="Search rows">
+<select id="scope" aria-label="Search column"></select>
+<details id="chooser">
+<summary>Columns</summary>
+<div class="panel" id="choices"><button id="showAll">Show all columns</button><div id="checks"></div></div>
+</details>
+</div>
+<main tabindex="0" aria-label="Table results"><table aria-labelledby="title"><thead></thead><tbody></tbody></table>
+<p id="message" role="status" hidden></p></main>
+<nav></nav>
+</div></div>
 <script src="/pager.js"></script><script src="/tables.js"></script></html>

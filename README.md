@@ -7,7 +7,7 @@ This directory has its own Git history. Run Git commands here. Use Node.js 22.11
 - Answer bank: http://127.0.0.1:4317/database.html
 - Table browser: http://127.0.0.1:4317/tables.html
 
-Keep quickfire-importer and Hungarian Quiz app as sibling folders. For a different CSV destination, set QUIZ_APP_DIR in .env to the quiz project root (absolute or relative to this repository). Only CSV operations need access to that project. The local .env, quiz-snapshot.json and tables-snapshot.json are deliberately untracked. Copy those privately when setting up another workstation. The table browser needs tables-snapshot.json for its table and column list, including in live mode. Stop the local server before running npm test.
+Keep quickfire-importer and Hungarian Quiz app as sibling folders. For a different CSV destination, set QUIZ_APP_DIR in .env to the quiz project root (absolute or relative to this repository). Only CSV operations need access to that project. The local .env, quiz-snapshot.json and tables-snapshot.json are deliberately untracked. Copy those privately when setting up another workstation. The table browser needs tables-snapshot.json only in offline mode. Stop the local server before running npm test.
 
 Use Node 22.11+ in this directory. Copy .env.example to .env and set TMDB_READ_TOKEN to your API Read Access Token from https://www.themoviedb.org/settings/api. Keep this file private. Run npm start and open http://127.0.0.1:4317. No package installation required. Stop with Ctrl+C. Run npm test with the app stopped.
 
@@ -34,6 +34,14 @@ Queries are sent to the public Wikidata Query Service. Avoid private information
 
 Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored quiz-snapshot.json when no key is configured. Keep that file private. To refresh directly from the connected quiz project, set SUPABASE_SECRET_KEY in importer/.env and restart. SUPABASE_SERVICE_ROLE_KEY is also supported. Never put keys in browser code. The local dashboard shows quiz names, IDs, verification, types and aliases. The history page can access import records and perform confirmed deletions. Use it on a trusted computer only. Reload retrieves current rows when live mode is enabled. Live reads do not replace the snapshot.
 
+## Database tables
+
+Open **Tables** from the importer, or follow a destination link after confirming an import. A link such as [city](https://wolfer10.github.io/quickfire-importer/tables.html?table=city) opens the selected table. Use **Change table** on phones or the searchable table list on larger screens. Live counts appear as tables are opened.
+
+**Refresh** reloads names, tables, columns and rows. The [import catalog](supabase/migrations/202610120001_import.sql) supplies the current fields and types for supported detail and lookup tables, even when empty. Without it the browser uses the built-in quiz schema. Saved source labels under the column headings describe the latest mapping for each provider and field. They do not establish the source of each individual row.
+
+Choose **Columns** to hide fields and **Show all columns** to restore them. Search visible fields or choose a single column. Click a heading to sort ascending, descending or return to database order. Sorting and searching cover all loaded pages. Linked item names appear with their IDs. These controls are read-only.
+
 ## GitHub Pages and Vercel
 
 The site is readable by anyone who can reach Pages. Supabase Auth protects the API. Use a dedicated Vercel project for this backend, never the main quiz project. Do not connect Vercel Git auto-deployment to this repository. Only the Actions workflow should deploy the staged backend.
@@ -44,7 +52,7 @@ The site is readable by anyone who can reach Pages. Supabase Auth protects the A
 4. Add TMDB_READ_TOKEN, RESTCOUNTRIES_API_KEY and SUPABASE_SECRET_KEY for their respective features. Use the secret key for the existing quiz project only. The key has elevated access and must stay server-side. Do not add these as variables, commit .env files or paste secrets into chat.
 5. Under Variables add API_ORIGIN equal to your production origin, for example https://your-project.vercel.app with or without a trailing slash. This is public. Production must allow the browser to reach the authenticated handler.
 6. Run Deploy Quickfire from Actions on main. Before API_ORIGIN is configured only tests run. Rerun after changing secrets. Later pushes to main deploy automatically. The site uses https://wolfer10.github.io/quickfire-importer/ and only accepts this Pages origin. Update the workflow if switching domains.
-7. Verify the dashboard, table browser and provider searches. Google sign-in persists in the current tab. CSV writes and local snapshots are available only in the local app. Hosted tables use schema.mjs, a list of allowed table and column names with no records. Live queries may hit Vercel response-size or execution limits on large tables.
+7. Verify the dashboard, table browser and provider searches. Google sign-in persists in the current tab. CSV writes and local snapshots are available only in the local app. The table browser uses schema.mjs for approved quiz tables and the import catalog for live detail columns and registered lookups. Live queries may hit Vercel response-size or execution limits on large tables.
 
 Local build check: set API_ORIGIN to a valid HTTPS vercel.app origin and run node hosting/build.mjs in a clean checkout. Only _site is for Pages. Never publish the repository root or the local snapshots. Do not add data or secrets to _site or _backend.
 

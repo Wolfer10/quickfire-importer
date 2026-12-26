@@ -41,3 +41,49 @@ test('live table access uses an allowlist and needs no snapshot',async()=>{
  const data=await tableView('actor',env,async()=>Response.json([{item_id:12}],{headers:{'content-range':'0-0/1'}}))
  assert.equal(data.rows[0][0],12)
 })
+
+test('dynamic tables use the current catalog and preserve mapped column labels and typed values',async()=>{
+ const env={SUPABASE_SECRET_KEY:'test'}
+ const catalog={
+  tables:{city:{item_id:'bigint',county:'text','bad,select':'text'},private_notes:{secret:'text'}},
+  saved:{
+   'city:wikipedia:Vármegye':{field:'Vármegye',mode:'column',name:'county'},
+   'city:wikipedia:Alias':{field:'Alias',mode:'attribute',name:'county'},
+   'actor:wikipedia:Other':{field:'Other',mode:'column',name:'county'}
+  }
+ }
+ const request=async url=>{
+  if(String(url).endsWith('/qf_catalog'))return Response.json(catalog)
+  assert.equal(url.pathname,'/rest/v1/city')
+  const fields=url.searchParams.get('select')
+  assert.equal(fields,catalog.tables.city.postal_code?'item_id,county,postal_code':'item_id,county')
+  return Response.json([{item_id:12,county:'Baranya',postal_code:'0123'}],{headers:{'content-range':'0-0/1'}})
+ }
+ const city=await tableView('city',env,request)
+ assert.deepEqual(city.columns,['item_id','county'])
+ assert.deepEqual(city.rows,[[12,'Baranya']])
+ assert.deepEqual(city.sources.county,[{field:'Vármegye',provider:'wikipedia'}])
+ catalog.tables.city.postal_code='text'
+ const refreshed=await tableView('city',env,request)
+ assert.equal(refreshed.types.postal_code,'text')
+ assert.deepEqual(refreshed.rows,[[12,'Baranya','0123']])
+ await assert.rejects(tableView('private_notes',env,request),/Unknown/)
+})
+
+test('an empty answer bank still lists authorized lookup tables and exposes their headers',async()=>{
+ const env={SUPABASE_SECRET_KEY:'test'}
+ const request=async url=>{
+  if(String(url).endsWith('/qf_catalog'))return Response.json({
+   tables:{qf_ref_county:{label:'text',id:'bigint'},admin_keys:{id:'integer'}}
+  })
+  if(url.pathname.endsWith('/quiz_item'))assert.equal(url.searchParams.get('select'),'id,name_hu,name_en')
+  else assert.equal(url.pathname,'/rest/v1/qf_ref_county')
+  return Response.json([])
+ }
+ const menu=await tableView(undefined,env,request)
+ assert.deepEqual(menu.names,[])
+ assert.equal(menu.counts.some(([name])=>name==='qf_ref_county'),true)
+ assert.equal(menu.counts.some(([name])=>name==='admin_keys'),false)
+ assert.deepEqual((await tableView('qf_ref_county',env,request)).columns,['id','label'])
+ await assert.rejects(tableView('qf_ref_unregistered',env,request),/Unknown/)
+})

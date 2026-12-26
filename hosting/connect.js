@@ -19,13 +19,21 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  const {data:{session}}=await authClient.auth.getSession()
  if(!session){
    sessionStorage.setItem('quickfire-return',location.pathname)
+   const table=new URLSearchParams(location.search).get('table')
+   if(table&&location.pathname===new URL('tables.html',home).pathname)
+     sessionStorage.setItem('quickfire-table',table)
+   else sessionStorage.removeItem('quickfire-table')
    login('Sign in with Google. Dashboard access requires admin approval.')
    return
  }
  const previous=sessionStorage.getItem('quickfire-return')
  sessionStorage.removeItem('quickfire-return')
+ const table=sessionStorage.getItem('quickfire-table')
+ sessionStorage.removeItem('quickfire-table')
  if(previous&&['database.html','tables.html','history.html'].some(p=>new URL(p,home).pathname===previous)&&previous!==location.pathname){
-   location.replace(previous)
+   const destination=new URL(previous,home)
+   if(table&&previous===new URL('tables.html',home).pathname)destination.searchParams.set('table',table)
+   location.replace(destination.href)
    return
  }
  const out=document.createElement('button')

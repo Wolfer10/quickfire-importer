@@ -255,6 +255,17 @@ save.onclick=()=>{
   try{
    const result=await request('/confirm',{...payload,approval})
    statusLine.textContent=result.count+' imported into Supabase for review.'+(result.batch?' Import #'+result.batch+' recorded in Import history.':'')
+   const destinations=new Set()
+   for(const {mode} of payload.mappings){
+    destinations.add(mode==='fact'?'fact':mode==='attribute'?'item_attribute':type.selectedOptions[0].text)
+   }
+   destinations.add('quiz_item')
+   for(const name of destinations){
+    const link=document.createElement('a')
+    link.href='./tables.html?table='+encodeURIComponent(name)
+    link.textContent='View '+name
+    statusLine.append(' · ',link)
+   }
    clear()
    statusLine.scrollIntoView({block:'center'})
   }catch(error){

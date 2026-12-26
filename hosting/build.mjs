@@ -7,7 +7,8 @@ for(const file of ['index.html','history.html','history.js','database.html','tab
  if(file.endsWith('.html'))content=content.replaceAll('href="/','href="./').replaceAll('src="/','src="./')
    .replace('<header>',`<meta name="api-origin" content="${origin.origin}"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" integrity="sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6" crossorigin="anonymous"></script><script src="./connect.js"></script><header>`)
  else content=content.replaceAll('await fetch(','await window.callImporter(')
- if(file==='index.html')content=content.replace('src="./ui.js"','src="./ui.js?v=5"')
+ if(file==='index.html')content=content.replace('src="./ui.js"','src="./ui.js?v=6"')
+ if(file==='tables.html')content=content.replace('src="./tables.js"','src="./tables.js?v=2"')
  if(file==='ui.js')content=content.replace("'./mapping.mjs'","'./mapping.mjs?v=4'")
  await writeFile('_site/'+file,content)
 }

@@ -64,10 +64,11 @@ export const server=createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
   try{
     if(req.headers.host!==host) throw Error('Invalid host')
-    if(req.method==='GET' && ['/','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(req.url)){
-      const html=req.url==='/'||req.url.endsWith('.html')
+    const asset=req.url.split('?')[0]
+    if(req.method==='GET' && ['/','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(asset)){
+      const html=asset==='/'||asset.endsWith('.html')
       res.setHeader('Content-Type',html?'text/html; charset=utf-8':'text/javascript; charset=utf-8')
-      return res.end(await readFile(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)))
+      return res.end(await readFile(new URL(asset==='/'?'index.html':asset.slice(1),import.meta.url)))
     }
     res.setHeader('Content-Type','application/json')
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json') throw Error('Invalid request')
