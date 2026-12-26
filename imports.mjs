@@ -109,7 +109,7 @@ async function mapped(input,entity,rows,planning,administrator,env,request){
  const mappings=input.mappings.map(({mode,field,name,type})=>{
   if(typeof field!=='string'||!field||field.length>256||!fieldTypes.includes(type)||
     typeof name!=='string'||!/^[a-z][a-z0-9_]{0,39}$/.test(name)||name.endsWith('_id')||
-    !['column','lookup','attribute','fact'].includes(mode))throw new ImportError('Invalid field mapping. Use lowercase names with underscores.')
+    !['column','lookup','attribute','fact'].includes(mode))throw new ImportError('Check the mapping for '+String(field).slice(0,80)+'. Choose a supported type and a lowercase destination (1–40 characters, starting with a letter, no _id ending), or choose Ignore.')
   if(mode==='lookup')type='text'
   const kind=type==='boolean'||type==='date'?type:type.includes('int')?'integer':
     ['numeric','real','double precision'].includes(type)?'decimal':'text'
@@ -117,7 +117,8 @@ async function mapped(input,entity,rows,planning,administrator,env,request){
   if(['column','lookup'].includes(mode)&&!catalog.tables[entity]?.item_id)throw new ImportError('No supported detail table for '+entity+'. Use attributes or facts.')
   return {mode,field,name,type,kind}
  })
- if(new Set(mappings.map(m=>m.name)).size!==mappings.length)throw new ImportError('Each destination must be unique.')
+ const repeated=mappings.find((m,i)=>mappings.findIndex(other=>other.name===m.name)!==i)
+ if(repeated)throw new ImportError('Multiple fields map to '+repeated.name+'. Rename the destination for '+repeated.field+' or choose Ignore.')
  const records=input.selected.map(i=>{
   const values={}
   for(const {field,name,type} of mappings){

@@ -14,6 +14,7 @@ initBuilder(post)
 
 function clear(){
  preview=null
+ find("#saveHelp").hidden=true
  list.removeAttribute("id")
  find("#changes").hidden=find("#tableNote").hidden=true
  mapper.hidden=true
@@ -125,12 +126,17 @@ function update(){
  if(preview?.entries)showChanges()
  plan.hidden=!mapped
  plan.disabled=!n
+ const help=find('#saveHelp')
+ help.hidden=!preview?.entries
+ help.textContent=!n?'Select at least one entry.':!type.value?'Choose an entity type above.':
+  !mapped?'Only the base fields will be imported.':!approval?'Review the changes and SQL above to enable confirmation.':
+  !approve.checked?'Check the approval box above to enable confirmation.':'Ready to import '+n+' selected entries.'
  save.disabled=!n||(!local()&&(!type.value||!preview||mapped&&(!approval||!approve.checked)))
 }
 list.onchange=()=>{invalidate();update()}
 type.onchange=()=>{renderMappings();update()}
 approve.onchange=update
-mapping.oninput=()=>{invalidate();update()}
+mapping.onchange=mapping.oninput=()=>{invalidate();update()}
 all.onclick=()=>{
  invalidate()
  const check=selected().length!==entryRows().length
@@ -244,9 +250,13 @@ save.onclick=()=>{
   try{
    const result=await request('/confirm',{...payload,approval})
    statusLine.textContent=result.count+' imported into Supabase for review.'
+   clear()
+   statusLine.scrollIntoView({block:'center'})
   }catch(error){
-   throw Error(error.message+' Refresh the preview to verify database state before retrying.')
-  }finally{clear()}
+   invalidate()
+   feedback(error.message+' Refresh the preview to verify database state before retrying.',true)
+   throw error
+  }
  })
 }
 function appendRows(rows){
@@ -352,7 +362,15 @@ function listGroups({html,origin}){
  return groups
 }
 
+function feedback(message,error=false){
+ const el=find('#feedback')
+ el.textContent=message
+ el.classList.toggle('error',error)
+ el.hidden=false
+ el.scrollIntoView({block:'center'})
+}
 function invalidate(){
+ find('#feedback').hidden=true
  approval=null
  approve.checked=false
  find('#approval').hidden=true
@@ -393,10 +411,17 @@ function renderMappings(){
  const help=document.createElement('p')
  help.textContent='Map extra fields or ignore them. Existing '+entity+' columns: '+(Object.keys(cols).join(', ')||'none')+'. Lookup creates a shared label table and a foreign key.'
  mapping.append(help)
+ const used=new Set()
  for(const field of fields){
   const values=fresh.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
   if(!values.length)continue
   const proposed=suggest(field,values,entity,source,catalog)
+  if(used.has(proposed.name)){
+   const year=field.match(/(?:19|20)\d{2}/)?.[0]
+   if(year&&proposed.mode==='column')proposed.name=proposed.name.slice(0,35)+'_'+year
+   if(used.has(proposed.name))proposed.mode='ignore'
+  }
+  if(proposed.mode!=='ignore')used.add(proposed.name)
   const row=document.createElement('div')
   row.className='mapping'
   row.innerHTML='<strong></strong><select></select><input placeholder="Destination"><select></select>'
@@ -428,7 +453,8 @@ function renderMappings(){
    if(mode.value==='lookup')kind.value='text'
    name.disabled=mode.value==='ignore'
    kind.disabled=name.disabled||existing||!!fact||mode.value==='lookup'
-   hint.textContent=mode.value==='column'?(existing?'Existing column':'New column'):
+   hint.textContent=mode.value==='ignore'&&field==='wikidata_id'?'Already included in the Wikipedia stable key':
+    mode.value==='column'?(existing?'Existing column':'New column'):
     mode.value==='lookup'?'qf_ref_'+name.value+' → '+entity+'.'+name.value+'_id':''
    const targets=mode.value==='fact'?catalog.predicates:mode.value==='column'?cols:{}
    options.replaceChildren(...Object.keys(targets).filter(k=>!k.endsWith('_id')).map(k=>new Option(k,k)))
@@ -441,15 +467,25 @@ function renderMappings(){
 }
 plan.onclick=()=>busy(async()=>{
  invalidate()
- const payload=selection()
- const result=await request('/plan',payload)
- approval=result.token
- find('#summary').textContent=payload.selected.length+' selected · '+result.mappings.length+' mapped fields · '+result.statements.length+' SQL statements'
- find('#ddl').textContent=result.mappings.map(m=>m.field+' → '+m.mode+' · '+m.name+' ('+m.type+')').join('\n')+'\n\n'+
-  (result.statements.length?result.statements.map(s=>s+';').join('\n'):'No schema changes.')
- find('#payload').textContent=JSON.stringify(result.samples,null,2)
- find('#approval').hidden=false
- statusLine.textContent='Review the plan before confirming. Nothing has been written.'
+ feedback('Checking selected values and preparing the SQL preview…')
+ plan.textContent='Reviewing…'
+ plan.disabled=true
+ try{
+  const payload=selection()
+  const result=await request('/plan',payload)
+  approval=result.token
+  find('#summary').textContent=payload.selected.length+' selected · '+result.mappings.length+' mapped fields · '+result.statements.length+' SQL statements'
+  find('#ddl').textContent=result.mappings.map(m=>m.field+' → '+m.mode+' · '+m.name+' ('+m.type+')').join('\n')+'\n\n'+
+   (result.statements.length?result.statements.map(s=>s+';').join('\n'):'No schema changes.')
+  find('#payload').textContent=JSON.stringify(result.samples,null,2)
+  find('#feedback').hidden=true
+  find('#approval').hidden=false
+  find('#approval').scrollIntoView({block:'start'})
+  statusLine.textContent='Review the plan before confirming. Nothing has been written.'
+ }catch(error){
+  feedback(error.message,true)
+  throw error
+ }finally{plan.textContent='Review changes and SQL'}
 })
 
 function renderEntries(){

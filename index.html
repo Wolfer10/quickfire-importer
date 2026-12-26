@@ -38,6 +38,9 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 #entries label{display:flex;align-items:center;gap:6px;cursor:pointer}
 #entries input{flex:none;margin:0}#entries td:has(input:not(:checked))~td{color:#697383}
 #review .bar{flex-wrap:wrap}#review select{max-width:100%}
+#feedback{margin:8px 0;padding:12px;background:#edf1ff;color:#253672;overflow-wrap:anywhere;border-radius:8px}
+#feedback.error{background:#ffeded;color:#922627}
+#approval,#feedback{scroll-margin:20px}
 </style>
 <header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select></header>
 <h1>Import movie titles</h1>
@@ -60,10 +63,11 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 <details><summary>Base database fields · first five new entries</summary><div class="scroll"><table id="samples"></table></div></details>
 <div id="mapping"></div>
 <button id="plan" hidden>Review changes and SQL</button>
+<div id="feedback" role="status" hidden></div>
 <div id="approval" hidden><h3>Import plan</h3><div id="summary"></div>
 <pre id="ddl"></pre><details><summary>Mapped values · first five selected rows</summary><pre id="payload"></pre></details>
 <label><input type="checkbox" id="approve"> I approve this mapping and the schema changes shown above.</label></div>
 </div>
-<section><button id="all" hidden>Select all</button><span id="count">0 selected</span><button id="save" disabled>Add to review</button></section>
+<div id="saveHelp" role="status" hidden></div><section><button id="all" hidden>Select all</button><span id="count">0 selected</span><button id="save" disabled>Add to review</button></section>
 <footer>Credits · <a href="https://restcountries.com/">REST Countries</a> · <a href="https://www.themoviedb.org/">The Movie Database</a><br>This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 <script type="module" src="/ui.js"></script></html>

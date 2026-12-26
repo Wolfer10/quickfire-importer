@@ -2,10 +2,16 @@ export const fieldTypes=['text','integer','bigint','numeric','date','boolean','d
 const names={varmegye:'county',megye:'county',nepesseg:'population',lakossag:'population',terulet:'area_km2',szelesseg:'latitude',hosszusag:'longitude',iso3:'iso_alpha3',numeric:'iso_numeric',year:'release_year'}
 export function suggest(field,samples,entity,source,catalog){
  const slug=field.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')
- const name=(Object.hasOwn(names,slug.split('_')[0])?names[slug.split('_')[0]]:slug).slice(0,40)
+ const stem=slug.split('_')[0]
+ const base=Object.hasOwn(names,stem)?names[stem]:slug
+ const safe=/^[a-z]/.test(base)?base:'field_'+base
+ const name=safe.slice(0,40).replace(/_id$/, '_ref').slice(0,40)
  const cols=catalog.tables[entity]||{}
  const saved=catalog.saved[entity+':'+source+':'+field]
  if(saved)return saved
+ // The base Wikipedia stable key already contains the QID.
+ if(source==='wikipedia'&&field==='wikidata_id')return {mode:'ignore',name:'wikidata_qid',type:'text'}
+ if(!slug||field.length>256)return {mode:'ignore',name:'extra_field',type:'text'}
  const kind=catalog.predicates[name]
  const values=samples.map(v=>String(v).trim()).filter(Boolean)
  let type='text'
@@ -15,7 +21,8 @@ export function suggest(field,samples,entity,source,catalog){
   else if(values.every(v=>/^-?\d+$/.test(v.replace(/\s/g,''))))type='bigint'
   else if(values.every(v=>/^-?\d+[.,]\d+$/.test(v.replace(/\s/g,''))))type='numeric'
  }
- if(Object.hasOwn(cols,name))return {mode:'column',name,type:cols[name]}
+ if(Object.hasOwn(cols,name))return fieldTypes.includes(cols[name])?
+  {mode:'column',name,type:cols[name]}:{mode:'ignore',name,type:'text'}
  if(['integer','decimal','text','boolean','date'].includes(kind))return {mode:'fact',name,type:kind==='decimal'?'numeric':kind}
  if(cols.item_id&&['county','region','province','district','state'].includes(name))return {mode:'lookup',name,type:'text'}
  return {mode:cols.item_id&&type!=='text'?'column':'attribute',name,type}

@@ -131,3 +131,13 @@ test('preview distinguishes new columns from existing fields and orders lookup c
  assert.equal(destinations.get('Population'),'Fact · population')
  assert.deepEqual(describePlan('city',{tables:{city:{county_id:'bigint'},qf_ref_county:{}}},fields.slice(0,1)).additions,[])
 })
+
+test('Wikipedia suggestions do not map the stable QID to a reserved relationship name',()=>{
+ const field=name=>suggest(name,['Q123'],'city','wikipedia',catalog)
+ assert.equal(field('wikidata_id').mode,'ignore')
+ for(const label of ['wikidata_id','external_id','2024 population','№']){
+  const {name}=field(label)
+  assert.match(name,/^[a-z][a-z0-9_]{0,39}$/)
+  assert.ok(!name.endsWith('_id'))
+ }
+})
