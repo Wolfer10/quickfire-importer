@@ -220,8 +220,9 @@ form.onsubmit=e=>{
   }
   statusLine.textContent='Comparing '+rows.length+' entries with Supabase…'
   const result=await request('/preview',{rows})
-  const {catalog}=await request('/catalog',{})
-  preview={rows,...result,catalog,nameField}
+  const {catalog,tracking}=await request('/catalog',{})
+  find('#trackingWarning').hidden=!!tracking
+  preview={rows,...result,catalog,nameField,tracking}
   const {fresh,duplicates,types}=result
   const skipped=duplicates.length+(duplicates.length===1?' duplicate':' duplicates')
   statusLine.textContent=rows.length+' found · '+fresh.length+' new · '+skipped
@@ -245,11 +246,15 @@ save.onclick=()=>{
  const payload=selection()
  const {selected}=payload
  if(payload.mappings.length&&(!approval||!approve.checked))return
+ if(!preview.tracking){
+  if(!confirm('History tracking is unavailable. This import may not be reversible. Continue without tracking?'))return
+  payload.allowLegacy=true
+ }
  if(!selected.length||!confirm('Import '+selected.length+' entries as '+type.selectedOptions[0].text+' into Supabase for review?'))return
  busy(async()=>{
   try{
    const result=await request('/confirm',{...payload,approval})
-   statusLine.textContent=result.count+' imported into Supabase for review.'
+   statusLine.textContent=result.count+' imported into Supabase for review.'+(result.batch?' Import #'+result.batch+' recorded in Import history.':'')
    clear()
    statusLine.scrollIntoView({block:'center'})
   }catch(error){

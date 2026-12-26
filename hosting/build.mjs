@@ -2,12 +2,12 @@ import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises'
 const origin=new URL(process.env.API_ORIGIN||'https://example.vercel.app')
 if(origin.protocol!=='https:'||!origin.hostname.endsWith('.vercel.app')||origin.origin!==process.env.API_ORIGIN?.trim().replace(/\/$/,''))throw Error('Set API_ORIGIN to your production https://project.vercel.app origin with or without a trailing slash.')
 await mkdir('_site',{recursive:true})
-for(const file of ['index.html','database.html','tables.html','database.js','tables.js','pager.js','ui.js','mapping.mjs','builder.mjs','query.mjs','sources.mjs']){
+for(const file of ['index.html','history.html','history.js','database.html','tables.html','database.js','tables.js','pager.js','ui.js','mapping.mjs','builder.mjs','query.mjs','sources.mjs']){
  let content=await readFile(file,'utf8')
  if(file.endsWith('.html'))content=content.replaceAll('href="/','href="./').replaceAll('src="/','src="./')
    .replace('<header>',`<meta name="api-origin" content="${origin.origin}"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" integrity="sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6" crossorigin="anonymous"></script><script src="./connect.js"></script><header>`)
  else content=content.replaceAll('await fetch(','await window.callImporter(')
- if(file==='index.html')content=content.replace('src="./ui.js"','src="./ui.js?v=4"')
+ if(file==='index.html')content=content.replace('src="./ui.js"','src="./ui.js?v=5"')
  if(file==='ui.js')content=content.replace("'./mapping.mjs'","'./mapping.mjs?v=4'")
  await writeFile('_site/'+file,content)
 }

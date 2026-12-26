@@ -52,7 +52,7 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 #mapping strong,#mapping .mapping label:first-of-type{grid-column:1/-1}
 #mapping .fixed span{grid-column:1/-1;overflow-wrap:anywhere}}
 </style>
-<header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select></header>
+<header><strong>QUICKFIRE / IMPORTER</strong><a href="/database.html">Database ↗</a><select aria-label="Data source"><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikipedia">Wikipedia URL</option><option value="wikidata">Wikidata · Query builder</option></select><a href="/history.html">Import history</a></header>
 <h1>Import movie titles</h1>
 <p>Search by English or Hungarian title and preview matches before importing.</p>
 <label id="local" hidden><input type="checkbox" id="csv"> Use local CSV review instead of Supabase</label><form id="searchForm"><input aria-label="Movie title" placeholder="Try Son of Saul" required maxlength="160"><button>Search TMDB</button></form>
@@ -63,6 +63,7 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 </select></label><div id="columns" hidden></div><button form="searchForm" id="previewList" hidden>Preview import</button></div>
 <div id="builder" hidden></div><p id="status" role="status">TMDB may return the original title when a translation is missing.</p>
 <div id="review" hidden>
+<p id="trackingWarning" hidden>Import history is not installed. This batch will lack exact reversal tracking. <a href="/history.html">Set up history</a></p>
 <details id="duplicates"><summary></summary><ul></ul></details>
 <div class="bar"><label>Import as <select id="type"></select></label><span>Supabase · Needs review · Missing translations reuse the available name</span></div>
 </div>

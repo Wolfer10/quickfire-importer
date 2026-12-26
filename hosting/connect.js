@@ -24,7 +24,7 @@ const ready=new Promise(resolve=>document.addEventListener('DOMContentLoaded',as
  }
  const previous=sessionStorage.getItem('quickfire-return')
  sessionStorage.removeItem('quickfire-return')
- if(previous&&['database.html','tables.html'].some(p=>new URL(p,home).pathname===previous)&&previous!==location.pathname){
+ if(previous&&['database.html','tables.html','history.html'].some(p=>new URL(p,home).pathname===previous)&&previous!==location.pathname){
    location.replace(previous)
    return
  }

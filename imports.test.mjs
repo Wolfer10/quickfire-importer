@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {wikipedia} from './wikipedia.mjs'
-import {reviewImport,schemaRPC} from './imports.mjs'
+import {reviewImport,schemaRPC,historyRequest} from './imports.mjs'
 
 const q='https://hu.wikipedia.org/wiki/Kategória:Magyar_színészek'
 test('category URL, continuation and English title',async()=>{
@@ -30,8 +30,12 @@ test('preview skips aliases and batch repeats, confirmation checks freshness and
  const writes=[],db=[{id:1,name_hu:'Existing',accepted_names:['Ábel']}]
  const request=async(url,options)=>{
   if(options.method==='POST'){
-   writes.push(JSON.parse(options.body))
-   return new Response(null,{status:201})
+   assert.ok(url.endsWith('/qf_commit'))
+   const args=JSON.parse(options.body)
+   assert.equal(args.entity,'actor')
+   assert.deepEqual(args.mappings,[])
+   writes.push(args.records.map(r=>r.base))
+   return Response.json({count:1,batch:'1'})
   }
   if(url.includes('entity_type?'))return Response.json([{id:7,type_key:'actor'}])
   return Response.json(url.endsWith('gt.0')?db:[])
@@ -45,9 +49,9 @@ test('preview skips aliases and batch repeats, confirmation checks freshness and
  await assert.rejects(run(true),/Select/)
  assert.equal(writes.length,0)
  input.selected=[1]
- assert.deepEqual(await run(true),{count:1})
+ assert.deepEqual(await run(true),{count:1,batch:'1'})
  assert.equal(writes[0].length,1)
- assert.equal(writes[0][0].entity_type_id,7)
+ assert.equal(writes[0][0].stable_key,'WP-Q2')
  assert.equal(writes[0][0].verification,'human_review')
  db.push({...writes[0][0],id:2})
  await assert.rejects(run(true),/changed/)
@@ -98,13 +102,14 @@ test('mapped SQL preview is read only and approval binds the selected values and
  let commits=0
  const request=async(url,options)=>{
   if(url.endsWith('qf_catalog'))return Response.json(catalog)
-  if(url.endsWith('qf_import')){
+  if(url.endsWith('qf_import')||url.endsWith('qf_commit')){
    const args=JSON.parse(options.body)
    assert.ok(Object.hasOwn(args,'approved'))
    if(args.approved===null)return Response.json(['ALTER TABLE public.city ADD COLUMN area numeric'])
+   assert.ok(url.endsWith('/qf_commit'))
    commits++
    assert.equal(args.records[0].values.area,'12.3')
-   return Response.json({count:1})
+   return Response.json({count:1,batch:'2'})
   }
   return Response.json(url.includes('entity_type?')?[{id:1,type_key:'city'}]:[])
  }
@@ -118,7 +123,7 @@ test('mapped SQL preview is read only and approval binds the selected values and
  await assert.rejects(run(true),/Review/)
  assert.equal(commits,0)
  input.rows[0].fields.Area='12,3'
- assert.deepEqual(await run(true),{count:1})
+ assert.deepEqual(await run(true),{count:1,batch:'2'})
  assert.equal(commits,1)
 })
 
@@ -163,4 +168,32 @@ test('RPC 404 identifies the failure stage without exposing row details or retry
  await assert.rejects(schemaRPC('qf_import',{approved:null},env,failure('PGRST202','missing')),/SQL review.*PGRST202/)
  await assert.rejects(schemaRPC('qf_catalog',{},env,failure('42P01','missing')),/catalog.*42P01/)
  assert.equal(await schemaRPC('qf_catalog',{},env,failure('PGRST202','missing')),null)
+})
+
+test('history binds the server identity and accepts only reviewed batch confirmations',async()=>{
+ const writes=[]
+ const request=async(url,opt)=>{
+  writes.push([url.split('/').pop(),JSON.parse(opt.body)])
+  return Response.json({})
+ }
+ const run=(route,input)=>historyRequest(route,input,'admin',{SUPABASE_SECRET_KEY:'test'},request)
+ const ticket='12345678-1234-1234-1234-123456789abc'
+ const input={batch:'43',administrator:'other',ids:[99]}
+ await assert.rejects(run('/history',{before:'-1'}),/cursor/)
+ await assert.rejects(run('/review-reversal',{batch:'9223372036854775808'}),/ID/)
+ await assert.rejects(run('/revert',input),/confirmation/)
+ await assert.rejects(run('/revert',{...input,ticket,confirmation:'REVERT 42 1'}),/confirmation/)
+ await run('/review-reversal',input)
+ await run('/revert',{...input,ticket,confirmation:'REVERT 43 2'})
+ assert.deepEqual(writes,[
+  ['qf_review_reversal',{batch:'43',administrator:'admin'}],
+  ['qf_revert',{batch:'43',administrator:'admin',ticket,confirmation:'REVERT 43 2'}]
+ ])
+})
+test('missing history RPC allows a capability check but blocks tracked writes',async()=>{
+ const request=async()=>Response.json({code:'PGRST202'},{status:404})
+ const call=(name,args)=>schemaRPC(name,args,{SUPABASE_SECRET_KEY:'test'},request)
+ assert.equal(await call('qf_history',{before_id:0}),null)
+ await assert.rejects(call('qf_history',{before_id:null}),/202610120003/)
+ await assert.rejects(call('qf_commit',{}),/202610120003/)
 })

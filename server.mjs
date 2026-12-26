@@ -1,4 +1,4 @@
-import {reviewImport,ImportError,schemaRPC} from './imports.mjs'
+import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia} from './wikipedia.mjs'
 import {answerFile} from './quiz-paths.mjs'
 import {tableView} from './tables.mjs'
@@ -64,7 +64,7 @@ export const server=createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
   try{
     if(req.headers.host!==host) throw Error('Invalid host')
-    if(req.method==='GET' && ['/','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(req.url)){
+    if(req.method==='GET' && ['/','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(req.url)){
       const html=req.url==='/'||req.url.endsWith('.html')
       res.setHeader('Content-Type',html?'text/html; charset=utf-8':'text/javascript; charset=utf-8')
       return res.end(await readFile(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)))
@@ -76,8 +76,10 @@ export const server=createServer(async(req,res)=>{
     for await(const part of req){body+=part;if(body.length>(['/preview','/plan','/confirm'].includes(req.url)?4000000:64000))throw Error('Request too large')}
     if(req.url==='/database')return res.end(JSON.stringify(await dashboard()))
     const input=JSON.parse(body)
+    if(['/history','/unlogged','/review-reversal','/revert'].includes(req.url))
+      return res.end(JSON.stringify(await historyRequest(req.url,input,'local')))
     if(req.url==='/tables')return res.end(JSON.stringify(await tableView(input.table)))
-    if(req.url==='/catalog')return res.end(JSON.stringify({catalog:await schemaRPC('qf_catalog',{})}))
+    if(req.url==='/catalog')return res.end(JSON.stringify(await catalogResponse()))
     if(['/preview','/plan','/confirm'].includes(req.url))return res.end(JSON.stringify(await reviewImport(input,req.url==='/plan'?'plan':req.url==='/confirm')))
     if(input.source==='wikipedia'){
       if(req.url!=='/search')throw Error('Use the preview and confirmation flow.')

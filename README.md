@@ -3,6 +3,7 @@
 This directory has its own Git history. Run Git commands here. Use Node.js 22.11+ and npm start. No external packages are required.
 
 - Importer: http://127.0.0.1:4317/
+- Import history: http://127.0.0.1:4317/history.html
 - Answer bank: http://127.0.0.1:4317/database.html
 - Table browser: http://127.0.0.1:4317/tables.html
 
@@ -31,7 +32,7 @@ Queries are sent to the public Wikidata Query Service. Avoid private information
 
 ## Answer bank dashboard
 
-Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored quiz-snapshot.json when no key is configured. Keep that file private. To refresh directly from the connected quiz project, set SUPABASE_SECRET_KEY in importer/.env and restart. SUPABASE_SERVICE_ROLE_KEY is also supported. Never put keys in browser code. The local server only exposes quiz names, IDs, verification, types and aliases. Use it on a trusted computer only. Reload retrieves current rows when live mode is enabled. Live reads do not replace the snapshot.
+Open http://127.0.0.1:4317/database.html. The server reads the local Git-ignored quiz-snapshot.json when no key is configured. Keep that file private. To refresh directly from the connected quiz project, set SUPABASE_SECRET_KEY in importer/.env and restart. SUPABASE_SERVICE_ROLE_KEY is also supported. Never put keys in browser code. The local dashboard shows quiz names, IDs, verification, types and aliases. The history page can access import records and perform confirmed deletions. Use it on a trusted computer only. Reload retrieves current rows when live mode is enabled. Live reads do not replace the snapshot.
 
 ## GitHub Pages and Vercel
 
@@ -93,10 +94,23 @@ Each table cell or bullet contributes its first eligible article link. Plain tex
 
 Only allowlisted detail tables matching the entity type key and containing item_id support physical columns. New columns are nullable and inherit the existing table's access policies. Lookup creates a restricted qf_ref_NAME label table and a NAME_id foreign key on the detail table. Labels are matched exactly. No arbitrary SQL, drops, type changes or modifications to existing answers are supported. The migration assumes numeric quiz IDs and the repository's existing typed fact and attribute structure. Check required detail columns and constraints in staging. All mapped writes, DDL and audit entries share one PostgreSQL transaction. DDL can lock a table, so schedule large changes appropriately.
 
-Optional isolated PostgreSQL integration test from the project root (requires npm registry access):
+### Import history and reversal
+
+After applying the two migrations above, run [202610120003_import_history.sql](supabase/migrations/202610120003_import_history.sql) as the same owner in the [Supabase SQL Editor](https://supabase.com/dashboard/project/yspgqxdtgcrtfyzgbxxq/sql/new). Installation leaves existing quiz rows untouched. GitHub Actions deploys the app separately. Refresh the importer after PostgREST reloads. Before installation, continuing without tracking requires an extra confirmation.
+
+New Supabase imports record exact IDs and snapshots of the inserted quiz items, mapped details, facts and attributes in the same transaction. The private audit tables retain snapshots, administrator IDs, mappings, SQL and reversal records even after deletion. Restrict access to this data. Hosted history requires the Quickfire admin role. Local actions use the identity `local`. CSV imports are outside this history.
+
+1. Open **Import history** and find the batch by number, date, provider and type. Expand **Audit trail** for previous reversals and the item IDs removed.
+2. Choose **Preview reversal**. Inspect the entries, related rows, original mappings and SQL. Missing items, changed rows and incoming foreign keys from other records protect an entry. Additional or edited facts and attributes also protect the parent.
+3. For an older logged import, choose **Review recovery**. Recovery requires matching source metadata, entity, creation time, batch size and transaction evidence. Database restores and changes can invalidate this evidence. Check the names and IDs manually. **Unlogged entries** shows possible matches for inspection only.
+4. Back up the database before deleting. Check any external references or custom triggers since PostgreSQL foreign keys cannot describe every dependency. Type the displayed phrase and confirm within 15 minutes. This permanently deletes all eligible entries and their listed related rows. Tables, columns, shared lookup labels and protected entries stay in place.
+5. The database takes short write locks, repeats the checks and rejects a changed plan. A failed transaction rolls back the deletions and audit event together. After a timeout, refresh history and check the audit trail before retrying.
+
+Optional isolated PostgreSQL integration tests from the project root require npm registry access.
 
 ```sh
 fixture=$(mktemp -d)
 npm install --prefix "$fixture" --ignore-scripts @electric-sql/pglite@0.6.4
 node scripts/check-import.mjs "$fixture"
+node scripts/check-history.mjs "$fixture"
 ```

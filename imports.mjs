@@ -85,6 +85,9 @@ export async function reviewImport(input,commit,env=process.env,request=fetch,ad
   return mapped(input,type.type_key,rows,commit==='plan',administrator,env,request)
  }
  if(commit==='plan'||input.approval)throw new ImportError('Missing mappings.')
+ if(input.allowLegacy!==true)return commitImport({entity:type.type_key,provider:input.source,mappings:[],
+  records:selected.map(i=>({base:rows[i],values:{}})),administrator,approved:[]},env,request)
+ if((await schemaRPC('qf_history',{before_id:0},env,request))!==null)throw new ImportError('Tracking is enabled. Refresh the preview.')
  await db('quiz_item',selected.map(i=>({...rows[i],entity_type_id:type.id})))
  return {count:selected.length}
 }
@@ -102,6 +105,14 @@ export async function schemaRPC(name,args,env=process.env,request=fetch){
   const error=await res.json().catch(()=>null)
   const code=typeof error?.code==='string'&&/^(PGRST[0-9]{3}|[0-9A-Z]{5})$/.test(error.code)?error.code:''
   if(res.status===404&&name==='qf_catalog'&&code==='PGRST202')return null
+  if(code==='PGRST202'&&name==='qf_history'&&args.before_id===0)return null
+  if(code==='PGRST202'&&['qf_history','qf_unlogged','qf_review_reversal','qf_revert','qf_commit'].includes(name))
+   throw new ImportError('Install the import history migration (202610120003) in Supabase, then refresh.')
+  if(name==='qf_revert'||name==='qf_review_reversal'){
+   const known=['Review expired or unavailable','Confirmation mismatch','Reversal preview changed','Incomplete membership','Unknown detail table','Unexpected deletion count']
+   const reason=known.includes(error?.message)?error.message:code==='55P03'?'A table is busy':'Database refused the reversal operation'
+   throw new ImportError(reason+(code?' ('+code+')':'')+'. Check history and open a fresh preview.')
+  }
   const phase=name==='qf_catalog'?'catalog':args.approved==null?'SQL review':'confirmed write'
   const prefix=name+' · '+phase+' · HTTP '+res.status+(code?' · '+code:'')+'. '
   // Only surface identifiers from standard PostgreSQL diagnostics. Details can contain row data.
@@ -158,7 +169,39 @@ async function mapped(input,entity,rows,planning,administrator,env,request){
  const token=createHash('sha256').update(JSON.stringify([args,statements])).digest('hex')
  if(planning)return {statements,token,samples:records.slice(0,5),mappings}
  if(input.approval!==token)throw new ImportError('The import or schema changed. Review the SQL again.')
+ if(input.allowLegacy!==true)return commitImport({...args,approved:statements},env,request)
+ if((await schemaRPC('qf_history',{before_id:0},env,request))!==null)throw new ImportError('Tracking is enabled. Refresh the preview.')
  const result=await schemaRPC('qf_import',{...args,approved:statements},env,request)
  if(result?.count!==records.length)throw new ImportError('Unexpected qf_import result. Verify the database before retrying.')
+ return result
+}
+
+export async function historyRequest(route,input,administrator,env=process.env,request=fetch){
+ if(!administrator)throw new ImportError('Missing administrator identity.')
+ const validId=value=>typeof value==='string'&&/^[1-9]\d{0,18}$/.test(value)&&BigInt(value)<=9223372036854775807n
+ if(route==='/history'||route==='/unlogged'){
+  if(input.before!=null&&!validId(input.before))throw new ImportError('Invalid history cursor.')
+  return schemaRPC(route==='/history'?'qf_history':'qf_unlogged',{before_id:input.before??null},env,request)
+ }
+ if(!validId(input.batch))throw new ImportError('Invalid import ID.')
+ const args={batch:input.batch,administrator}
+ if(route==='/review-reversal')return schemaRPC('qf_review_reversal',args,env,request)
+ if(route!=='/revert'||typeof input.ticket!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.ticket)||
+    typeof input.confirmation!=='string'||!new RegExp('^(REVERT|RECOVER) '+input.batch+' [1-9][0-9]{0,4}$').test(input.confirmation))
+  throw new ImportError('Review the import and type the exact confirmation phrase.')
+ return schemaRPC('qf_revert',{...args,ticket:input.ticket,confirmation:input.confirmation},env,request)
+}
+
+export async function catalogResponse(){
+ const catalog=await schemaRPC('qf_catalog',{})
+ // An empty page checks capability without fetching past administrators or rows.
+ const tracking=catalog&&await schemaRPC('qf_history',{before_id:0})
+ return {catalog,tracking:Array.isArray(tracking)}
+}
+
+async function commitImport(args,env,request){
+ const result=await schemaRPC('qf_commit',args,env,request)
+ if(!result?.batch||result.count!==args.records.length)
+  throw new ImportError('Unexpected commit result. Check Import history before retrying.')
  return result
 }

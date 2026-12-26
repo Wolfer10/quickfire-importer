@@ -22,6 +22,10 @@ test('hosted API denies untrusted origins, anonymous reads and CSV writes',async
  assert.equal(await call(origin,token,'/tables'),403)
  user.app_metadata={quickfire_role:'viewer'}
  assert.equal(await call(origin,token,'/tables'),403)
+ for(const route of ['/history','/unlogged','/review-reversal','/revert']){
+  assert.equal(await call(origin,'',route),401)
+  assert.equal(await call(origin,token,route),403)
+ }
  user.app_metadata.quickfire_role='admin'
  assert.equal(await call(origin,token,'/tables'),503)
  user.app_metadata.quickfire_role=null

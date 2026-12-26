@@ -1,4 +1,4 @@
-import {reviewImport,ImportError,schemaRPC} from './imports.mjs'
+import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia,WikipediaInputError} from './wikipedia.mjs'
 import {search} from './movies.mjs'
 import {tableView} from './tables.mjs'
@@ -39,7 +39,9 @@ export default async function handler(req,res){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
      return res.json(route==='/tables'?await tableView(input.table):await dashboard())
    }
-   if(route==='/catalog')return res.json({catalog:await schemaRPC('qf_catalog',{})})
+   if(['/history','/unlogged','/review-reversal','/revert'].includes(route))
+     return res.json(await historyRequest(route,input,administrator))
+   if(route==='/catalog')return res.json(await catalogResponse())
    if(['/preview','/plan','/confirm'].includes(route))return res.json(await reviewImport(input,route==='/plan'?'plan':route==='/confirm',process.env,fetch,administrator))
    if(route!=='/search')return fail(404,'Preview only')
    if(input.source==='wikipedia')return res.json(await wikipedia(input))
