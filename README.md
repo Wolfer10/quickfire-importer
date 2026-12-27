@@ -183,3 +183,25 @@ The CLI supports the same fields in the import config. For example, use the foll
 ### Duplicate checks by topic
 
 Choose the target entity type in the importer or set `entity` in the CLI config. The initial untyped preview is provisional. The typed preview allows names and aliases shared with other types and reports those rows under `crossTopic`. Review the matches for people or objects that may already exist under another role. A matching stable key still blocks the row across all types. Source URLs also block duplicates except for Wikipedia table rows, which share a page. Same-type names, aliases, names with unknown type and repeated names within a batch also remain blocked. Changing the type requires a fresh preview.
+
+## Bulk English and Hungarian name edits
+
+The CLI and API support 1–500 edits at a time. Each edit has a unique `id` and at least one nonblank `hu` or `en` string. Leave a language out to keep its current value. The agent key can edit drafts and preview proposed database changes. Only an administrator can save.
+
+### Before import
+
+Run search, then add an `edits` array to your import configuration using the exact IDs returned by search. For example, `"edits":[{"id":"Q123","hu":"Magyar név"}]` illustrates the format. For table rows use the full `row:…` ID. Keep the original table title in one language and fill the other language. Run the normal CLI review. Check `editsApplied`, `missingTranslations`, the updated rows and duplicates. Table extraction stats describe the original scan. The edits are reapplied on confirmation and bound to the import review code.
+
+The API route `/bulk-edit` takes `rows`, `edits` and an optional `entity`. It returns an updated Wikipedia draft with a fresh preview and writes nothing. Keep the returned rows or the edit configuration. There is no server-side draft storage.
+
+### Saved names
+
+Install `supabase/migrations/202610120005_bulk_names.sql` once after the import migrations. Saved edits target the full database stable key in one entity. For example, use the following as a deliberate duplicate test.
+
+```json
+{"entity":"color","edits":[{"id":"color:green","hu":"Fekete"}]}
+```
+
+Use `node scripts/quickfire.mjs edit-review edits.json` for a read-only comparison. Inspect changes, duplicate conflicts and allowed cross-topic matches. Same-topic conflicts block the entire batch. To apply valid edits, an administrator must review with their own credentials and run `node scripts/quickfire.mjs edit-confirm edits.json REVIEW_CODE`. A changed target, different administrator or changed batch invalidates approval.
+
+Hosted clients POST the existing `{route,input}` envelope to `/api`. Use `/bulk-edit/preview` and `/bulk-edit/confirm` for saved records, adding `reviewCode` to the input only on confirmation. The server updates names and accepted names in one transaction, preserves extra aliases and records before and after values in a private audit log. Edited rows may block reversal of the original import. Check the saved values before retrying an interrupted write.

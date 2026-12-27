@@ -17,7 +17,7 @@ export function client(env=process.env,request=fetch){
   headers.Authorization=agent?'Quickfire '+agent:'Bearer '+env.QUICKFIRE_ACCESS_TOKEN
  }
  async function post(route,input){
-  if(agent&&route==='/confirm')throw Error('An administrator must review and confirm the import.')
+  if(agent&&['/bulk-edit/confirm','/confirm'].includes(route))throw Error('An administrator must review and confirm the import.')
   const body=JSON.stringify(hosted?{route,input}:input)
   const response=await request(origin+(hosted?'/api':route),{
    method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(120000)
@@ -106,7 +106,12 @@ async function articles(post,config){
 }
 
 export async function run(api,action,config,approval){
- if(!['search','review','confirm'].includes(action))throw Error('Use search, review or confirm.')
+ if(action==='edit-review'||action==='edit-confirm'){
+  const commit=action==='edit-confirm'
+  if(commit&&(api.agent||!approval))throw Error('Administrator review code required.')
+  return api.post(commit?'/bulk-edit/confirm':'/bulk-edit/preview',{entity:config.entity,edits:config.edits,reviewCode:approval})
+ }
+ if(!['search','review','confirm'].includes(action))throw Error('Use search, review, confirm, edit-review or edit-confirm.')
  const {post,origin}=api
  const result=await articles(post,config)
  if(action==='search')return result
@@ -121,9 +126,12 @@ export async function run(api,action,config,approval){
   }
   return {field,name,type,mode:'column'}
  })
- const {types,revision,duplicates,crossTopic=[],fresh}=await post('/preview',{source,rows,entity:config.entity})
+ const check=config.edits===undefined?await post('/preview',{source,rows,entity:config.entity}):
+  await post('/bulk-edit',{rows,entity:config.entity,edits:config.edits})
+ if(check.rows)for(const [i,row] of check.rows.entries())rows[i]=row
+ const {types,revision,duplicates,crossTopic=[],fresh}=check
  const missingTranslations=fresh.filter(i=>!rows[i].hu||!rows[i].en)
- const report={origin,stats:result.stats,rows,duplicates,crossTopic,fresh,missingTranslations,types}
+ const report={origin,editsApplied:check.changes,stats:result.stats,rows,duplicates,crossTopic,fresh,missingTranslations,types}
  if(!fresh.length||!config.entity){
   if(action==='confirm')throw Error('No new rows or missing entity.')
   return report
@@ -162,7 +170,7 @@ export async function run(api,action,config,approval){
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  try{
   const [action,file,code]=process.argv.slice(2)
-  if(!file)throw Error('Usage: node scripts/quickfire.mjs search|review|confirm config.json [reviewCode]')
+  if(!file)throw Error('Usage: node scripts/quickfire.mjs search|review|confirm|edit-review|edit-confirm config.json [reviewCode]')
   const config=JSON.parse(await readFile(file,'utf8'))
   console.log(JSON.stringify(await run(client(),action,config,code),null,2))
  }catch(error){

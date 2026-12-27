@@ -1,3 +1,4 @@
+import {bulkEdit} from './bulk-edit.mjs'
 import {createHash,timingSafeEqual} from 'node:crypto'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia,WikipediaInputError} from './wikipedia.mjs'
@@ -28,7 +29,7 @@ export default async function handler(req,res){
    const digest=value=>createHash('sha256').update(value).digest()
    if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
      return fail(401,'Invalid agent credentials.')
-   if(!['/search','/preview','/catalog','/plan'].includes(route))
+   if(!['/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
      return fail(403,'Agent access is limited to search and review.')
    administrator='agent:quickfire'
  }else{
@@ -45,13 +46,15 @@ export default async function handler(req,res){
    }catch{return fail(503,'Cannot verify session.')}
  }
  try{
-   if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
+   if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
      return res.json(route==='/tables'?await tableCache.read(input,administrator):await dashboard())
    }
    if(['/history','/unlogged','/review-reversal','/revert'].includes(route))
      return res.json(await historyRequest(route,input,administrator))
+   if(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm'].includes(route))
+     return res.json(await bulkEdit(route,input,administrator))
    if(route==='/catalog')return res.json(await catalogResponse())
    if(['/preview','/plan','/confirm'].includes(route))return res.json(await reviewImport(input,route==='/plan'?'plan':route==='/confirm',process.env,fetch,administrator))
    if(route!=='/search')return fail(404,'Preview only')
@@ -63,5 +66,5 @@ export default async function handler(req,res){
    return fail(503,'Configure the provider key in GitHub Actions.')
  }catch(error){if(error instanceof ImportError||error instanceof WikipediaInputError)return fail(400,error.message)
    return fail(502,'Provider request failed. Check the query, API configuration and service limits.')}
- finally{if(route==='/confirm'||route==='/revert')tableCache.clear()}
+ finally{if(route==='/bulk-edit/confirm'||route==='/confirm'||route==='/revert')tableCache.clear()}
 }

@@ -1,3 +1,4 @@
+import {bulkEdit} from './bulk-edit.mjs'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia} from './wikipedia.mjs'
 import {answerFile} from './quiz-paths.mjs'
@@ -74,12 +75,14 @@ export const server=createServer(async(req,res)=>{
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json') throw Error('Invalid request')
     let body=''
     req.setEncoding('utf8')
-    for await(const part of req){body+=part;if(body.length>(['/preview','/plan','/confirm'].includes(req.url)?4000000:64000))throw Error('Request too large')}
+    for await(const part of req){body+=part;if(body.length>(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(req.url)?4000000:64000))throw Error('Request too large')}
     if(req.url==='/database')return res.end(JSON.stringify(await dashboard()))
     const input=JSON.parse(body)
     if(['/history','/unlogged','/review-reversal','/revert'].includes(req.url))
       return res.end(JSON.stringify(await historyRequest(req.url,input,'local')))
     if(req.url==='/tables')return res.end(JSON.stringify(await tableCache.read(input,'local')))
+    if(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm'].includes(req.url))
+      return res.end(JSON.stringify(await bulkEdit(req.url,input,'local')))
     if(req.url==='/catalog')return res.end(JSON.stringify(await catalogResponse()))
     if(['/preview','/plan','/confirm'].includes(req.url))return res.end(JSON.stringify(await reviewImport(input,req.url==='/plan'?'plan':req.url==='/confirm')))
     if(input.source==='wikipedia'){
@@ -100,7 +103,7 @@ export const server=createServer(async(req,res)=>{
       return res.end(JSON.stringify(await save(input.rows,input.source==='countries')))
     throw Error('Invalid request')
   }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}
-  finally{if(req.url==='/confirm'||req.url==='/revert')tableCache.clear()}
+  finally{if(req.url==='/bulk-edit/confirm'||req.url==='/confirm'||req.url==='/revert')tableCache.clear()}
 })
 if(process.argv[1]===fileURLToPath(import.meta.url)) server.listen(4317,'127.0.0.1',()=>console.log('http://'+host))
 
