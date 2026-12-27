@@ -28,10 +28,7 @@ export default async function handler(req,res){
    const digest=value=>createHash('sha256').update(value).digest()
    if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
      return fail(401,'Invalid agent credentials.')
-   // One reviewed Magyar feltalálók payload, including revision and SQL approval.
-   const approvedBatch=route==='/confirm' && Date.now()<Date.parse('2026-12-27T08:30:00Z') &&
-     digest(JSON.stringify(input??null)).toString('hex')==='26c2054d52c61ead19b50d13d4b01df53ec506ec4da8785a2c34c8abdcf45767'
-   if(!approvedBatch&&!['/search','/preview','/catalog','/plan'].includes(route))
+   if(!['/search','/preview','/catalog','/plan'].includes(route))
      return fail(403,'Agent access is limited to search and review.')
    administrator='agent:quickfire'
  }else{
