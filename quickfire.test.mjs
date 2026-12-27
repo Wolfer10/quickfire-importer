@@ -49,3 +49,10 @@ test('keyword search validates Wikipedia language and encodes the topic',async()
  assert.equal(result.matches[0].url,'https://hu.wikipedia.org/wiki/V%C3%A1ros_%C3%A9s_vid%C3%A9k')
  await assert.rejects(wikipedia({term:'test',language:'example.org/'}),/language/)
 })
+
+import {convert} from './mapping.mjs'
+test('shared values support native arrays and comma-separated input',()=>{
+ assert.deepEqual(convert('Hungarian, American, Hungarian','text[]'),['Hungarian','American'])
+ assert.deepEqual(convert(['a,b','c'],'text[]'),['a,b','c'])
+ assert.throws(()=>convert(['one',3],'text[]'))
+})

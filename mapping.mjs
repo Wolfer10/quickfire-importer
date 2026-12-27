@@ -2,7 +2,7 @@ export function sourceKey(source,id){
  return {wikipedia:'WP-',movies:'TMDB-',countries:'RC-'}[source]+id
 }
 
-export const fieldTypes=['text','integer','bigint','numeric','date','boolean','double precision','smallint','real','character varying']
+export const fieldTypes=['text','integer','bigint','numeric','date','boolean','double precision','smallint','real','character varying','text[]']
 const names={iranyitoszam:'postal_code',iranyitoszamok:'postal_code',varmegye:'county',megye:'county',nepesseg:'population',lakossag:'population',terulet:'area_km2',szelesseg:'latitude',hosszusag:'longitude',iso3:'iso_alpha3',numeric:'iso_numeric',year:'release_year'}
 export function suggest(field,samples,entity,source,catalog){
  const slug=field.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')
@@ -32,6 +32,11 @@ export function suggest(field,samples,entity,source,catalog){
 
 export function convert(value,type){
  if(value==null||String(value).trim()==='')return null
+ if(type==='text[]'){
+  const items=Array.isArray(value)?value:String(value).split(',')
+  if(!items.length||items.some(x=>typeof x!=='string'||!x.trim()))throw Error('Use nonempty text entries.')
+  return [...new Set(items.map(x=>x.trim()))]
+ }
  const s=String(value).trim()
  if(type==='text'||type==='character varying')return s
  if(type==='boolean'&&/^(true|false)$/i.test(s))return s.toLowerCase()

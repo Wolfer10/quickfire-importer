@@ -104,6 +104,14 @@ export async function run(api,action,config,approval){
  if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups or a Wikidata articleColumn first.')
  const source='wikipedia'
  const rows=result.rows.map(row=>({...row,fields:{...row.fields,wikidata_id:row.id.startsWith('Q')?row.id:null}}))
+ const manual=(config.manual||[]).map(({name,type='text',value})=>{
+  const field='Manual · '+name
+  for(const row of rows){
+   if(Object.hasOwn(row.fields,field))throw Error('Duplicate field '+field)
+   row.fields[field]=value
+  }
+  return {field,name,type,mode:'column'}
+ })
  const {types,revision,duplicates,fresh}=await post('/preview',{source,rows})
  const missingTranslations=fresh.filter(i=>!rows[i].hu||!rows[i].en)
  const report={origin,rows,duplicates,fresh,missingTranslations,types}
@@ -123,12 +131,14 @@ export async function run(api,action,config,approval){
  const fields=[...new Set(selected.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
  const suggestions=[]
  for(const field of fields){
+  if(manual.some(m=>m.field===field))continue
   const values=selected.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
   if(values.length&&catalog)suggestions.push({field,...suggestUnique(field,values,config.entity,source,catalog,used)})
  }
- const mappings=config.mappings===undefined?suggestions.filter(m=>m.mode!=='ignore'):config.mappings
+ const mappings=config.mappings===undefined?suggestions.filter(m=>m.mode!=='ignore'):structuredClone(config.mappings)
  if(!Array.isArray(mappings)||mappings.some(m=>!fields.includes(m.field))||mappings.length&&!catalog)
   throw Error('Check mappings against the selected fields and installed catalog.')
+ mappings.push(...manual)
  const payload={source,rows,revision,selected,type:String(type.id),mappings}
  const plan=mappings.length?await post('/plan',payload):{statements:[]}
  if(mappings.length&&!plan.token)throw Error('Backend did not return a plan approval token.')

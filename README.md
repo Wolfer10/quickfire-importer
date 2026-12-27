@@ -159,3 +159,13 @@ npm install --prefix "$fixture" --ignore-scripts @electric-sql/pglite@0.6.4
 node scripts/check-import.mjs "$fixture"
 node scripts/check-history.mjs "$fixture"
 ```
+
+### Shared values in an import
+
+Apply `supabase/migrations/202610120004_text_arrays.sql` after the history migration to enable PostgreSQL text arrays. In step 3 choose **Add shared column value** for each manually supplied field. Choose a column name and type, then enter the value for all selected new entries. Use commas to separate entries in a text list. Check the samples and SQL before confirmation. Existing rows are untouched. For mixed groups, select only rows that share the same values.
+
+The CLI supports the same fields in the import config. For example, use the following when the category supports both labels. These labels describe the category and do not verify citizenship.
+
+```json
+{"manual":[{"name":"nationality","type":"text[]","value":["Hungarian"]},{"name":"occupation","type":"text","value":"inventor"}]}
+```

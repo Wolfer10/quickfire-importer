@@ -139,6 +139,7 @@ async function mapped(input,entity,rows,planning,administrator,env,request){
   if(typeof field!=='string'||!field||field.length>256||!fieldTypes.includes(type)||
     typeof name!=='string'||!/^[a-z][a-z0-9_]{0,39}$/.test(name)||name.endsWith('_id')||
     !['column','lookup','attribute','fact'].includes(mode))throw new ImportError('Check the mapping for '+String(field).slice(0,80)+'. Choose a supported type and a lowercase destination (1–40 characters, starting with a letter, no _id ending), or choose Ignore.')
+  if(type==='text[]'&&mode!=='column')throw new ImportError('Text arrays require a detail column.')
   if(mode==='lookup')type='text'
   const kind=type==='boolean'||type==='date'?type:type.includes('int')?'integer':
     ['numeric','real','double precision'].includes(type)?'decimal':'text'

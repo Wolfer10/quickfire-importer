@@ -407,7 +407,11 @@ function choices(){
 function selection(){
  const {rows,revision,fresh}=preview
  const selected=fresh.filter((_,i)=>preview.entries[i].querySelector('input').checked)
- return {rows,revision,selected,type:type.value,mappings:choices()}
+ const manual=Array.from(mapping.querySelectorAll('.manual'),row=>row.read())
+ if(manual.some(m=>preview.fields.includes(m.field)))throw Error('Manual field conflicts with a source field.')
+ const values=Object.fromEntries(manual.map(m=>[m.field,m.value]))
+ return {rows:manual.length?rows.map(row=>({...row,fields:{...row.fields,...values}})):rows,
+  revision,selected,type:type.value,mappings:choices().map(({value,...m})=>m)}
 }
 function renderMappings(){
  invalidate()
@@ -510,6 +514,30 @@ function renderMappings(){
   row.read=()=>({field,mode:mode.value,name:name.value.trim(),type:kind.value})
   if(!preview.fresh.length)for(const control of [mode,name,kind])control.disabled=true
   mapping.append(row)
+ }
+ if(!cols.item_id||!preview.fresh.length)return
+ const add=document.createElement('button')
+ add.type='button'
+ add.textContent='Add shared column value'
+ mapping.append(add)
+ add.onclick=()=>{
+  const row=document.createElement('div')
+  row.className='mapping manual'
+  row.innerHTML='<div class="editor"><strong>Manual value for all selected entries</strong><label>Column name<input placeholder="occupation" autocapitalize="none"></label><label>Data type<select></select></label><label>Shared value<input placeholder="inventor"></label><button type="button">Remove</button></div>'
+  const [name,value]=row.querySelectorAll('input')
+  const kind=row.querySelector('select')
+  for(const t of fieldTypes)kind.add(new Option(t==='text[]'?'Text list (comma-separated)':t,t))
+  name.oninput=()=>{
+   const existing=cols[name.value.trim()]
+   if(fieldTypes.includes(existing))kind.value=existing
+   kind.disabled=fieldTypes.includes(existing)
+  }
+  row.read=()=>({field:'Manual · '+name.value.trim(),name:name.value.trim(),type:kind.value,mode:'column',value:value.value})
+  row.querySelector('button').onclick=()=>{row.remove();invalidate();update()}
+  add.before(row)
+  invalidate()
+  update()
+  name.focus()
  }
 }
 plan.onclick=()=>busy(async()=>{
