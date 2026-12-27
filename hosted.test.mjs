@@ -102,7 +102,7 @@ test('table verification returns the stable key and rejects incomplete live read
  await assert.rejects(tableView('city',env,request),/incomplete/)
 })
 
-test('agent key permits search and review only, without Google auth',async t=>{
+test('agent key permits review and tracked base imports, without Google auth',async t=>{
  const old=process.env.QUICKFIRE_AGENT_KEY
  t.after(()=>{if(old===undefined)delete process.env.QUICKFIRE_AGENT_KEY
   else process.env.QUICKFIRE_AGENT_KEY=old})
@@ -128,6 +128,9 @@ test('agent key permits search and review only, without Google auth',async t=>{
  await assert.rejects(api.post('/bulk-edit',{}),/1–500/)
  const denied=await request('',{headers:{Origin:process.env.PAGES_ORIGIN,Authorization:'Quickfire '+key},body:JSON.stringify({route:'/confirm',input:{}})})
  assert.equal(denied.status,403)
+ for(const input of [{source:'wiktionary'},{source:'wikipedia',allowLegacy:true},{source:'wikipedia',mappings:[{}]}])
+  await assert.rejects(api.post('/confirm',input),/limited/)
+ await assert.rejects(api.post('/confirm',{source:'wikipedia',mappings:[]}),/Preview between|Configure the server/)
  process.env.QUICKFIRE_AGENT_KEY='b'.repeat(64)
  await assert.rejects(api.post('/catalog',{}),/Invalid agent/)
  delete process.env.QUICKFIRE_AGENT_KEY

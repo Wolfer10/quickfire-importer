@@ -30,8 +30,10 @@ export default async function handler(req,res){
    const digest=value=>createHash('sha256').update(value).digest()
    if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
      return fail(401,'Invalid agent credentials.')
-   if(!['/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
-     return fail(403,'Agent access is limited to search and review.')
+   const baseImport=route==='/confirm'&&['wikipedia','movies','countries'].includes(input?.source)&&
+     !input.allowLegacy&&(!input.mappings||(Array.isArray(input.mappings)&&!input.mappings.length))
+   if(!baseImport&&!['/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
+     return fail(403,'Agent access is limited to search, review and tracked base imports.')
    administrator='agent:quickfire'
  }else{
    if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')

@@ -17,7 +17,7 @@ export function client(env=process.env,request=fetch){
   headers.Authorization=agent?'Quickfire '+agent:'Bearer '+env.QUICKFIRE_ACCESS_TOKEN
  }
  async function post(route,input){
-  if(agent&&['/bulk-edit/confirm','/confirm'].includes(route))throw Error('An administrator must review and confirm the import.')
+  if(agent&&route==='/bulk-edit/confirm')throw Error('An administrator must review and confirm the import.')
   const body=JSON.stringify(hosted?{route,input}:input)
   const response=await request(origin+(hosted?'/api':route),{
    method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(120000)
@@ -167,7 +167,8 @@ export async function run(api,action,config,approval){
  const changes=catalog?describePlan(config.entity,catalog,mappings).additions:[]
  const reviewCode=createHash('sha256').update(JSON.stringify([origin,payload,plan,tracking,changes])).digest('hex')
  if(action==='review')return {...report,entity:config.entity,tracking,selected,suggestions,mappings,changes,
-  statements:plan.statements,samples:plan.samples,reviewCode:tracking&&!api.agent?reviewCode:undefined}
+  statements:plan.statements,samples:plan.samples,reviewCode:tracking&&(!api.agent||!mappings.length)?reviewCode:undefined}
+ if(api.agent&&mappings.length)throw Error('Agent confirmation requires mappings: [] and no manual fields.')
  if(!tracking||approval!==reviewCode)throw Error('Tracking unavailable or review changed. Review again before confirming.')
  return post('/confirm',{...payload,approval:plan.token})
 }
