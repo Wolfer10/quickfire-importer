@@ -28,9 +28,7 @@ export default async function handler(req,res){
    const digest=value=>createHash('sha256').update(value).digest()
    if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
      return fail(401,'Invalid agent credentials.')
-   const batch=['/confirm','/verify-artists'].includes(route)&&Date.now()<Date.parse('2026-12-27T09:05:00Z')&&
-     digest(JSON.stringify(input??null)).toString('hex')==='7fc8037266801b00bb9f3d267c2cf0a1c1e4a38eb838184a051748deb40e935f'
-   if(!batch&&!['/search','/preview','/catalog','/plan'].includes(route))
+   if(!['/search','/preview','/catalog','/plan'].includes(route))
      return fail(403,'Agent access is limited to search and review.')
    administrator='agent:quickfire'
  }else{
@@ -48,21 +46,6 @@ export default async function handler(req,res){
  }
  try{
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
-   if(route==='/verify-artists'&&administrator==='agent:quickfire'){
-     const key=process.env.SUPABASE_SECRET_KEY
-     const headers={apikey:key}
-     if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
-     async function read(table,column,ids){
-       const url=new URL('https://yspgqxdtgcrtfyzgbxxq.supabase.co/rest/v1/'+table)
-       url.searchParams.set(column,'in.('+ids.join(',')+')')
-       const result=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(15000)})
-       if(!result.ok)throw Error('Read failed')
-       return result.json()
-     }
-     const items=await read('quiz_item','stable_key',input.rows.map(row=>'WP-'+row.id))
-     if(items.length!==119)return fail(409,'Incomplete batch')
-     return res.json({items,artists:await read('artist','item_id',items.map(r=>r.id))})
-   }
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
      return res.json(route==='/tables'?await tableCache.read(input,administrator):await dashboard())
