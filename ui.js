@@ -1,3 +1,4 @@
+import {initDictionary} from './dictionary.js'
 import {tablePicker} from './table-picker.js'
 import {listGroups} from './sources.mjs'
 import {sourceKey,fieldTypes,suggestUnique,describePlan} from './mapping.mjs'
@@ -17,6 +18,7 @@ const entity=()=>type.selectedOptions[0]?.text
 const headlines=['Choose a source','Select entries','Check column mappings','Confirm import']
 const tables=tablePicker(find('#tablePicker'),request,busy)
 initBuilder(post)
+const resetDictionary=initDictionary(request,busy)
 
 function duplicateCount(){
  const count=preview.duplicates.length
@@ -74,6 +76,7 @@ function configure(){
  extract.value='subject'
  source=picker.value
  clear()
+ resetDictionary(source==='wiktionary')
  const wiki=source==='wikipedia',query=source==='wikidata',country=source==='countries'
  form.hidden=query
  builder.hidden=!query
@@ -81,6 +84,14 @@ function configure(){
  find('#local').hidden=wiki||query||!!window.callImporter
  form.reset()
  stage(1,false)
+ if(source==='wiktionary'){
+  form.hidden=true
+  find('#steps').hidden=find('#local').hidden=true
+  find('h1').textContent='Hungarian dictionary'
+  find('#intro').textContent='Preview headwords and their meanings from Wiktionary. All imports start in human review.'
+  statusLine.textContent=''
+  return
+ }
  if(query){
   find('#intro').textContent='Combine conditions to find quiz answers. All conditions must match.'
   statusLine.textContent='Preview only · No API key required'

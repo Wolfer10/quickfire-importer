@@ -113,6 +113,11 @@ export async function run(api,action,config,approval){
  }
  if(!['search','review','confirm'].includes(action))throw Error('Use search, review, confirm, edit-review or edit-confirm.')
  const {post,origin}=api
+ if(config.source==='wiktionary'){
+  if(action==='confirm'&&(!approval||api.agent))throw Error('Administrator review code required.')
+  const route=action==='review'?'/preview':'/'+action
+  return post(route,{...config,reviewCode:approval})
+ }
  const result=await articles(post,config)
  if(action==='search')return result
  if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups, a table and name column or a Wikidata articleColumn first.')

@@ -1,3 +1,4 @@
+import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia} from './wikipedia.mjs'
@@ -66,7 +67,7 @@ export const server=createServer(async(req,res)=>{
   try{
     if(req.headers.host!==host) throw Error('Invalid host')
     const asset=req.url.split('?')[0]
-    if(req.method==='GET' && ['/','/index.html','/import.html','/app.css','/shell.js','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/table-rows.mjs','/table-picker.js','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(asset)){
+    if(req.method==='GET' && ['/','/index.html','/import.html','/app.css','/shell.js','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/table-rows.mjs','/table-picker.js','/dictionary.js','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(asset)){
       const html=asset==='/'||asset.endsWith('.html')
       res.setHeader('Content-Type',html?'text/html; charset=utf-8':asset.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8')
       return res.end(await readFile(new URL(asset==='/'||asset==='/index.html'?'tables.html':asset.slice(1),import.meta.url)))
@@ -78,6 +79,8 @@ export const server=createServer(async(req,res)=>{
     for await(const part of req){body+=part;if(body.length>(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(req.url)?4000000:64000))throw Error('Request too large')}
     if(req.url==='/database')return res.end(JSON.stringify(await dashboard()))
     const input=JSON.parse(body)
+    if(input?.source==='wiktionary'&&['/search','/preview','/confirm'].includes(req.url))
+      return res.end(JSON.stringify(await dictionaryRequest(req.url,input,'local')))
     if(['/history','/unlogged','/review-reversal','/revert'].includes(req.url))
       return res.end(JSON.stringify(await historyRequest(req.url,input,'local')))
     if(req.url==='/tables')return res.end(JSON.stringify(await tableCache.read(input,'local')))

@@ -51,6 +51,15 @@ article{overflow-wrap:anywhere}section,#wikiOptions{flex-wrap:wrap}@media(min-wi
 @media(max-width:740px){#mapping .editor,#mapping .fixed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #mapping strong,#mapping .mapping label:first-of-type{grid-column:1/-1}
 #mapping .fixed span{grid-column:1/-1;overflow-wrap:anywhere}}
+
+#dictionary{overflow-wrap:anywhere;min-width:0}
+#dictionary textarea{font:16px/1.5 system-ui;background:white;color:var(--ink);border:1px solid #acb6cc}
+#dictionary details{padding:10px 0;border-bottom:1px solid #ccd3de}
+#dictionary summary{cursor:pointer;font-weight:600}
+#dictionary input{width:auto;margin-right:8px}
+#dictionary small{display:block;margin:6px 0;color:#52637c}
+#dictionary button{margin:8px 4px 8px 0;white-space:normal}
+#dictionary [hidden]{display:none}
 </style>
 <link rel="stylesheet" href="/app.css">
 <header></header><script src="/shell.js"></script>
@@ -137,7 +146,7 @@ footer{font-size:12px;margin:30px auto;max-width:860px}
 <h1 tabindex="-1">Choose a source</h1>
 <p id="status" role="status">Loading importer…</p>
 <div id="sourceBox" class="card">
-<label>Data source<select id="provider"><option value="wikipedia">Wikipedia URL</option><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikidata">Wikidata · Query builder</option></select></label>
+<label>Data source<select id="provider"><option value="wikipedia">Wikipedia URL</option><option value="wiktionary">Wiktionary · Hungarian words</option><option value="movies">API · TMDB movies</option><option value="countries">API · REST Countries</option><option value="wikidata">Wikidata · Query builder</option></select></label>
 <label id="local" hidden><input type="checkbox" id="csv"> Use local CSV review instead of Supabase</label>
 <div id="wikiOptions" class="bar" hidden><label>Extract<select id="extract">
 <option value="subject">Article or category members</option>
@@ -174,6 +183,23 @@ footer{font-size:12px;margin:30px auto;max-width:860px}
 </div>
 <small>Only unique matches supply translations. Missing and ambiguous matches keep the source name.</small>
 </div></div></div>
+<div id="dictionary" hidden>
+<label>Look up<select id="dictCategory">
+<option value="">Specific words</option><option>Hungarian nouns</option><option>Hungarian verbs</option>
+<option>Hungarian adjectives</option><option>Hungarian compound nouns</option><option>Hungarian lemmas</option>
+</select></label>
+<label id="dictInput">Headwords · up to 25, separated by commas or lines<textarea id="dictWords" rows="3" placeholder="kutya, eb, vár, kávéház, egészség"></textarea></label>
+<label>Wiktionary editions<select id="dictEdition"><option value="both">English and Hungarian</option><option value="en">English</option><option value="hu">Hungarian</option></select></label>
+<button type="button" id="dictPreview">Preview words</button>
+<button type="button" id="dictNext" hidden>Next page</button>
+<small>Category lists come from English Wiktionary. Definitions and relations are adapted from Wiktionary contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Each result links to its source revision.</small>
+<div id="dictResult"></div>
+<button type="button" id="dictReview" hidden>Review selected words</button>
+<div id="dictApproval" hidden>
+<p id="dictSummary"></p>
+<label><input type="checkbox" id="dictCheck">I reviewed the selected entries. Save them for human review.</label><br>
+<button type="button" id="dictSave" disabled>Confirm dictionary import</button>
+</div></div>
 <div id="columns" hidden></div><button form="searchForm" id="previewList" hidden>Preview entries</button>
 </div>
 <div id="builder" hidden></div>

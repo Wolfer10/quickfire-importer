@@ -1,3 +1,4 @@
+import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
 import {createHash,timingSafeEqual} from 'node:crypto'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
@@ -47,6 +48,8 @@ export default async function handler(req,res){
  }
  try{
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
+   if(input.source==='wiktionary'&&['/search','/preview','/confirm'].includes(route))
+     return res.json(await dictionaryRequest(route,input,administrator))
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
      return res.json(route==='/tables'?await tableCache.read(input,administrator):await dashboard())

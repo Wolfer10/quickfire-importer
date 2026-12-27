@@ -23,7 +23,7 @@ export function initBuilder(post){
  <textarea rows="9" aria-label="SPARQL" readonly></textarea></details>
  <div class="bar"><button id="run">Run query</button><button id="copy">Copy SPARQL</button><a href="https://www.wikidata.org/wiki/Wikidata:List_of_properties" target="_blank" rel="noopener">Property directory ↗</a></div>
  <small id="notice" role="status"></small></div>`
- const rules=$('#rules'),editor=$('textarea'),manual=$('#manual'),menu=$('#template'),notice=$('#notice')
+ const rules=$('#rules'),editor=$('#builder textarea'),manual=$('#manual'),menu=$('#template'),notice=$('#notice')
  const label=(dict,k)=>dict[k]?k+' · '+dict[k]:k
  for(const [name,dict] of Object.entries({properties,entities}))
    for(const k in dict)$('#'+name).append(new Option(dict[k],label(dict,k)))

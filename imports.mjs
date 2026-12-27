@@ -134,6 +134,10 @@ export async function schemaRPC(name,args,env=process.env,request=fetch){
   if(code==='PGRST202'&&name==='qf_history'&&args.before_id===0)return null
   if(code==='PGRST202'&&['qf_history','qf_unlogged','qf_review_reversal','qf_revert','qf_commit'].includes(name))
    throw new ImportError('Install the import history migration (202610120003) in Supabase, then refresh.')
+  if(name.startsWith('qf_dictionary_')){
+   if(code==='PGRST202')throw new ImportError('Install the dictionary and Wiktionary migrations, then refresh.')
+   throw new ImportError('Dictionary request failed ('+code+'). Check saved words and refresh the preview before retrying.')
+  }
   if(name==='qf_bulk_names'){
    const known=['Review changed','Missing target','No changes','Invalid batch']
    throw new ImportError((known.includes(error?.message)?error.message:'Bulk edit failed ('+code+')')+'. Check the entity, names and stable keys and review again.')
