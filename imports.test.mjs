@@ -40,7 +40,7 @@ test('preview skips aliases and batch repeats, confirmation checks freshness and
   if(url.includes('entity_type?'))return Response.json([{id:7,type_key:'actor'}])
   return Response.json(url.endsWith('gt.0')?db:[])
  }
- const input={source:'wikipedia',rows:['ÁBEL','Béla','Béla','Dóra'].map((title,i)=>({title,hu:title,en:'',id:'Q'+(i+1),url:'https://hu.wikipedia.org/wiki/'+i}))}
+ const input={type:'7',source:'wikipedia',rows:['ÁBEL','Béla','Béla','Dóra'].map((title,i)=>({title,hu:title,en:'',id:'Q'+(i+1),url:'https://hu.wikipedia.org/wiki/'+i}))}
  const run=commit=>reviewImport(input,commit,{SUPABASE_SECRET_KEY:'test'},request)
  const result=await run(false)
  assert.deepEqual(result.fresh,[1,3])
@@ -196,4 +196,41 @@ test('missing history RPC allows a capability check but blocks tracked writes',a
  assert.equal(await call('qf_history',{before_id:0}),null)
  await assert.rejects(call('qf_history',{before_id:null}),/202610120003/)
  await assert.rejects(call('qf_commit',{}),/202610120003/)
+})
+
+test('names and aliases are scoped by topic while identities stay global',async()=>{
+ const types=[{id:1,type_key:'color'},{id:2,type_key:'food_item'},{id:3,type_key:'drink'}]
+ const db=[
+  {id:1,entity_type_id:1,name_en:'Orange',accepted_names:['Citrus'],stable_key:'WP-Q88',source_url:'https://en.wikipedia.org/wiki/Color'},
+  {id:2,entity_type_id:2,name_en:'Apple',accepted_names:['Alma']},
+  {id:3,entity_type_id:3,name_en:'Apple',accepted_names:['Alma']}
+ ]
+ const writes=[]
+ const request=async(url,options)=>{
+  if(url.endsWith('/qf_commit')){
+   writes.push(JSON.parse(options.body))
+   return Response.json({batch:'1',count:1})
+  }
+  if(url.includes('entity_type?'))return Response.json(types)
+  assert.match(url,/entity_type_id/)
+  return Response.json(url.endsWith('gt.0')?db:[])
+ }
+ const rows=['Orange','orange','CITRUS','Alma','Other','Color'].map((title,i)=>({
+  title,en:title,hu:'',id:i===4?'Q88':'Q'+(i+1),url:'https://en.wikipedia.org/wiki/'+title
+ }))
+ const run=(params={},commit=false)=>reviewImport({source:'wikipedia',rows,...params},commit,{SUPABASE_SECRET_KEY:'fixture'},request)
+ assert.deepEqual((await run()).fresh,[])
+ const p=await run({entity:'food_item'})
+ assert.deepEqual(p.fresh,[0,2])
+ assert.deepEqual(p.crossTopic.map(x=>[x.i,x.matches[0].topic]),[[0,'color'],[2,'color']])
+ assert.deepEqual(p.duplicates.map(x=>x.reason),['name','name','key','url'])
+ assert.equal(p.duplicates[1].match,'#2 Apple')
+ const input={revision:p.revision,type:'2',selected:[0]}
+ await assert.rejects(run({...input,type:'3'},true),/changed/)
+ await assert.rejects(run({...input,selected:[3]},true),/Select/)
+ await run(input,true)
+ assert.equal(writes.length,1)
+ assert.equal(writes[0].entity,'food_item')
+ db.push({...writes[0].records[0].base,id:4,entity_type_id:2})
+ await assert.rejects(run(input,true),/changed/)
 })

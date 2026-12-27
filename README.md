@@ -169,3 +169,7 @@ The CLI supports the same fields in the import config. For example, use the foll
 ```json
 {"manual":[{"name":"nationality","type":"text[]","value":["Hungarian"]},{"name":"occupation","type":"text","value":"inventor"}]}
 ```
+
+### Duplicate checks by topic
+
+Choose the target entity type in the importer or set `entity` in the CLI config. The initial untyped preview is provisional. The typed preview allows names and aliases shared with other types and reports those rows under `crossTopic`. Review the matches for people or objects that may already exist under another role. A matching stable key or source URL still blocks the row across all types. Same-type names, aliases, names with unknown type and repeated names within a batch also remain blocked. Changing the type requires a fresh preview.

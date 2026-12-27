@@ -48,33 +48,46 @@ export async function reviewImport(input,commit,env=process.env,request=fetch,ad
  }
  const types=await db('entity_type?select=id,type_key&order=type_key')
  if(!types.length)throw new ImportError('No entity types available.')
- const index=new Map()
+ const type=types.find(t=>input.type!=null?String(t.id)===input.type:t.type_key===input.entity)
+ if((input.type!=null||input.entity!=null)&&(!type||(input.entity!=null&&type.type_key!==input.entity)))
+  throw new ImportError('Select a valid entity type.')
+ const topics=new Map(types.map(t=>[String(t.id),t.type_key]))
+ const index=new Map(),otherNames=new Map()
  let last=0
  for(;;){
-  const page=await db('quiz_item?select=id,stable_key,name_hu,name_en,source_url,accepted_names&order=id.asc&limit=1000&id=gt.'+last)
+  const page=await db('quiz_item?select=id,entity_type_id,stable_key,name_hu,name_en,source_url,accepted_names&order=id.asc&limit=1000&id=gt.'+last)
   if(!page.length)break
   for(const item of page){
-   for(const k of keys(item))index.set(k,'#'+item.id+' '+(item.name_hu||item.name_en))
+   const topic=topics.get(String(item.entity_type_id))
+   const match='#'+item.id+' '+(item.name_hu||item.name_en)
+   for(const k of keys(item)){
+    if(type&&topic&&topic!==type.type_key&&k.startsWith('name:')){
+     if(!otherNames.has(k))otherNames.set(k,new Map())
+     otherNames.get(k).set(item.id,{match,topic})
+    }else index.set(k,match)
+   }
   }
   if(!(page.at(-1).id>last))throw new ImportError('Incomplete database scan.')
   last=page.at(-1).id
  }
- const duplicates=[],fresh=[]
+ const duplicates=[],fresh=[],crossTopic=[]
  rows.forEach((row,i)=>{
   const tokens=keys(row)
   const match=tokens.find(k=>index.has(k))
   if(match)duplicates.push({i,match:index.get(match),reason:match.split(':')[0]})
   else{
    fresh.push(i)
+   const other=new Map()
+   for(const k of tokens)for(const [id,entry] of otherNames.get(k)||[])other.set(id,entry)
+   if(other.size)crossTopic.push({i,matches:[...other.values()]})
    for(const k of tokens)index.set(k,'Incoming row '+(i+1)+' · '+row.name_hu)
   }
  })
- const revision=createHash('sha256').update(JSON.stringify({rows,fresh,types})).digest('hex')
- if(!commit)return {types,duplicates,fresh,revision,samples: fresh.slice(0,5).map(i=>rows[i])}
+ const revision=createHash('sha256').update(JSON.stringify({rows,fresh,types,topic:type?.type_key,crossTopic})).digest('hex')
+ if(!commit)return {types,duplicates,crossTopic,fresh,revision,samples: fresh.slice(0,5).map(i=>rows[i])}
  if(input.revision!==revision)throw new ImportError('Preview changed. Run the preview again before confirming.')
  const allowed=new Set(fresh)
  const selected=input.selected
- const type=types.find(t=>String(t.id)===input.type)
  if(!type||!Array.isArray(selected)||!selected.length||selected.some(i=>!allowed.delete(i)))
   throw new ImportError('Select a valid entity type and new entries.')
  if(input.mappings?.length){

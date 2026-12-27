@@ -57,7 +57,8 @@ function stage(n,scroll=true){
  plan.hidden=n!==3
  save.hidden=n!==4&&!csvMode
  statusLine.classList.remove('error')
- if(n===2)statusLine.textContent=preview.rows.length+' found · '+preview.fresh.length+' new · '+duplicateCount()
+ if(n===2)statusLine.textContent=preview.rows.length+' found · '+(preview.topic?
+  preview.fresh.length+' new · '+duplicateCount()+' · '+(preview.crossTopic||[]).length+' allowed across topics':'Choose a type to finalize duplicates')
  if(n===3)statusLine.textContent=entity()+' · Open a field to change where it will be saved.'
  if(n===4)statusLine.textContent='Review the selected data before writing to Supabase.'
  if(scroll){
@@ -169,8 +170,8 @@ function update(){
  let reason=''
  if(local())reason=n?'':'Select at least one entry.'
  else if(step===2){
-  reason=!preview.fresh.length?'All entries are duplicates. Go back to choose another source.':
-   !type.value?'Choose an entity type to continue.':!n?'Select at least one new entry.':''
+  reason=!type.value?'Choose an entity type to check for duplicates.':
+   !preview.fresh.length?'All entries match existing records for this selection.':!n?'Select at least one new entry.':''
   next.disabled=!!reason
  }else if(step===3){
   reason=!n?'Select at least one entry.':''
@@ -183,12 +184,22 @@ function update(){
  save.disabled=!!reason||!n||(!local()&&(step!==4||!type.value))
 }
 list.onchange=()=>{invalidate();update()}
-type.onchange=()=>{
+type.onchange=()=>busy(async()=>{
+ const previous=preview.topic||''
+ const topic=type.value
+ const unchecked=new Set(preview.fresh.filter((_,i)=>!preview.entries[i].querySelector('input').checked))
+ invalidate()
+ try{
+  const result=await request('/preview',{rows:preview.rows,type:topic||undefined})
+  Object.assign(preview,result,{topic})
+ }catch(error){type.value=previous;throw error}
+ displayPreview()
+ preview.fresh.forEach((index,i)=>{
+  if(unchecked.has(index))preview.entries[i].querySelector('input').checked=false
+ })
  renderMappings()
- mapping.hidden=!!preview.fresh.length||!type.value
- find('#typeHelp').textContent=type.value?'Names go to quiz_item. Check the other fields in Columns.':'Choose what these entries represent, for example city or actor.'
- update()
-}
+ stage(2,false)
+},'Checking names and aliases for this type…')
 next.onclick=()=>stage(3)
 back.onclick=()=>{
  invalidate()
@@ -297,8 +308,13 @@ form.onsubmit=e=>{
   const {catalog,tracking}=await request('/catalog',{})
   find('#trackingWarning').hidden=!!tracking
   preview={rows,...result,catalog,nameField,tracking}
-  const {fresh,duplicates,types}=result
-  find('#duplicates summary').textContent=duplicateCount()+' skipped'
+  displayPreview()
+  stage(2)
+ })
+}
+function displayPreview(){
+  const {fresh,duplicates,types,rows,topic}=preview
+  find('#duplicates summary').textContent=duplicateCount()+(topic?' skipped':' pending type selection')
   find('#duplicates ul').replaceChildren(...duplicates.map(({i,match,reason})=>{
    const li=document.createElement('li')
    li.textContent=(rows[i].title||rows[i].hu||rows[i].en)+' → '+match+' ('+reason+')'
@@ -306,14 +322,15 @@ form.onsubmit=e=>{
   }))
   review.hidden=false
   type.replaceChildren(new Option('Choose entity type',''),...types.map(t=>new Option(t.type_key,t.id)))
-  find('#typeHelp').textContent=fresh.length?'Choose what these entries represent, for example city or actor.':'Select a type to inspect suggested mappings only.'
-  find('#review label span').textContent=fresh.length?'Required':'Optional'
+  type.value=topic||''
+  find('#typeHelp').textContent=topic?'Matching names in other topics are allowed and marked below.':'Choose an entity type to recheck names and aliases within that topic.'
+  find('#review label span').textContent='Required'
   find('#duplicates').hidden=!duplicates.length
   preview.indices=fresh.length?fresh:rows.map((_,i)=>i)
   preview.fields=[...new Set(preview.indices.flatMap(i=>Object.keys(rows[i].fields)))].sort((a,b)=>Number(a==='wikidata_id')-Number(b==='wikidata_id'))
+  list.replaceChildren()
+  preview.entries=null
   if(fresh.length)renderEntries()
-  stage(2)
- })
 }
 function destinations(mappings){
  const tables=new Set()
@@ -571,7 +588,7 @@ plan.onclick=()=>busy(async()=>{
   tr.insertCell().append(link)
  }
  const destinationsList=destinations(payload.mappings)
- find('#summary').textContent=entity()+' · '+payload.selected.length+' selected · '+duplicateCount()+' skipped'
+ find('#summary').textContent=entity()+' · '+payload.selected.length+' selected · '+duplicateCount()+(topic?' skipped':' pending type selection')
  const detail=document.createElement('p')
  detail.textContent='Saving to '+destinationsList.join(', ')+'.'+(indices.length<payload.selected.length?' First five selected rows shown.':'')
  find('#summary').append(detail)
@@ -615,6 +632,7 @@ function renderEntries(){
  heading('English','quiz_item.name_en')
  heading('Source','quiz_item.source_url')
  const body=table.createTBody()
+ const other=new Map((preview.crossTopic||[]).map(({i,matches})=>[i,matches]))
  preview.entries=fresh.map(i=>{
   const row=rows[i]
   const tr=body.insertRow()
@@ -623,7 +641,13 @@ function renderEntries(){
   box.type='checkbox'
   box.checked=true
   label.append(box,row.hu||row.en||row.title)
-  tr.insertCell().append(label)
+  const cell=tr.insertCell()
+  cell.append(label)
+  if(other.has(i)){
+   const note=document.createElement('small')
+   note.textContent='Allowed · also matches '+other.get(i).map(x=>x.topic+' '+x.match).join(', ')
+   cell.append(document.createElement('br'),note)
+  }
   for(const field of fields){
    const value=Object.hasOwn(row.fields,field)?row.fields[field]:null
    tr.insertCell().textContent=value==null||value===''?'—':String(value)

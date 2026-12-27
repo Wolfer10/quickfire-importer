@@ -112,9 +112,9 @@ export async function run(api,action,config,approval){
   }
   return {field,name,type,mode:'column'}
  })
- const {types,revision,duplicates,fresh}=await post('/preview',{source,rows})
+ const {types,revision,duplicates,crossTopic=[],fresh}=await post('/preview',{source,rows,entity:config.entity})
  const missingTranslations=fresh.filter(i=>!rows[i].hu||!rows[i].en)
- const report={origin,rows,duplicates,fresh,missingTranslations,types}
+ const report={origin,rows,duplicates,crossTopic,fresh,missingTranslations,types}
  if(!fresh.length||!config.entity){
   if(action==='confirm')throw Error('No new rows or missing entity.')
   return report
