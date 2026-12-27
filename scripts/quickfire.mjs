@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
+import {scanTables,tableSummary,tableRows} from '../table-rows.mjs'
 import {listGroups} from '../sources.mjs'
 import {suggestUnique,describePlan} from '../mapping.mjs'
 
@@ -70,8 +71,16 @@ async function articles(post,config){
  }
  if(source!=='wikipedia')throw Error('Use wikipedia or wikidata.')
  if(term!==undefined)return post('/search',{source,term,language})
- if(mode==='list'){
-  const {JSDOM}=await import('jsdom').catch(()=>{throw Error('For list mode run npm install --no-save jsdom@26.1.0')})
+ if(mode==='list'||mode==='table'){
+  const {JSDOM}=await import('jsdom').catch(()=>{throw Error('For list or table mode run npm install --no-save jsdom@26.1.0')})
+  if(mode==='table'){
+   const document=new JSDOM('').window.document
+   const load=async url=>scanTables(await post('/search',{source,q:url,scan:true,tableRows:true}),document)
+   const scan=await load(q)
+   if(!config.table||!config.name)return {tables:tableSummary(scan)}
+   const translation=config.join?await load(config.join.q):undefined
+   return tableRows(scan,config,translation)
+  }
   const scan=await post('/search',{source,q,scan:true})
   const available=listGroups(scan,new JSDOM('').window.document)
   if(!groups)return {groups:available.map(({label,titles,suggested},i)=>({number:i+1,label,suggested,count:titles.length,sample:titles.slice(0,5)}))}
@@ -83,7 +92,7 @@ async function articles(post,config){
   }
   return {rows:await resolveTitles(post,q,fields)}
  }
- if(!['subject','links'].includes(mode))throw Error('Use subject, links or list mode.')
+ if(!['subject','links'].includes(mode))throw Error('Use subject, links, list or table mode.')
  const rows=[],seen=new Set()
  let cursor
  do{
@@ -101,9 +110,9 @@ export async function run(api,action,config,approval){
  const {post,origin}=api
  const result=await articles(post,config)
  if(action==='search')return result
- if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups or a Wikidata articleColumn first.')
+ if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups, a table and name column or a Wikidata articleColumn first.')
  const source='wikipedia'
- const rows=result.rows.map(row=>({...row,fields:{...row.fields,wikidata_id:row.id.startsWith('Q')?row.id:null}}))
+ const rows=result.stats?result.rows:result.rows.map(row=>({...row,fields:{...row.fields,wikidata_id:row.id.startsWith('Q')?row.id:null}}))
  const manual=(config.manual||[]).map(({name,type='text',value})=>{
   const field='Manual · '+name
   for(const row of rows){
@@ -114,7 +123,7 @@ export async function run(api,action,config,approval){
  })
  const {types,revision,duplicates,crossTopic=[],fresh}=await post('/preview',{source,rows,entity:config.entity})
  const missingTranslations=fresh.filter(i=>!rows[i].hu||!rows[i].en)
- const report={origin,rows,duplicates,crossTopic,fresh,missingTranslations,types}
+ const report={origin,stats:result.stats,rows,duplicates,crossTopic,fresh,missingTranslations,types}
  if(!fresh.length||!config.entity){
   if(action==='confirm')throw Error('No new rows or missing entity.')
   return report
@@ -133,7 +142,7 @@ export async function run(api,action,config,approval){
  for(const field of fields){
   if(manual.some(m=>m.field===field))continue
   const values=selected.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
-  if(values.length&&catalog)suggestions.push({field,...suggestUnique(field,values,config.entity,source,catalog,used)})
+  if(values.length&&catalog)suggestions.push({field,...suggestUnique(field,values,config.entity,source,catalog,used,!!result.stats)})
  }
  const mappings=config.mappings===undefined?suggestions.filter(m=>m.mode!=='ignore'):structuredClone(config.mappings)
  if(!Array.isArray(mappings)||mappings.some(m=>!fields.includes(m.field))||mappings.length&&!catalog)

@@ -1,0 +1,10 @@
+{
+  "source": "wikipedia",
+  "mode": "table",
+  "q": "https://en.wikipedia.org/wiki/List_of_colors:_A–F",
+  "table": 1,
+  "name": "Name",
+  "language": "en",
+  "entity": "color",
+  "mappings": []
+}

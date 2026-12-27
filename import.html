@@ -121,6 +121,16 @@ footer{font-size:12px;margin:30px auto;max-width:860px}
  #mapping .fixed{display:block}
  #mapping .fixed span{display:block}
 }
+#tablePicker{min-width:0;margin:16px 0}
+#tablePicker label{font-weight:600;display:block;min-width:0}
+#tablePicker select,#tablePicker input{display:block;width:100%;margin:5px 0 12px;font-size:16px}
+#tablePicker .scroll{max-width:100%;overflow:auto;margin:0 0 14px;border:1px solid #dfe4ec;border-radius:10px}
+#tablePicker td,#tablePicker th{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 10px;text-align:left;font-size:13px}
+#tablePicker th{background:#edf0fa}
+#tablePicker small{display:block;margin:6px 0 14px}
+#tablePicker [hidden]{display:none}
+#scanTranslation{margin:0 0 12px}
+@media(min-width:650px){.tableGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}}
 </style>
 <div id="workflow" inert>
 <ol id="steps" aria-label="Import progress"><li>1 Source</li><li>2 Entries</li><li>3 Columns</li><li>4 Confirm</li></ol>
@@ -132,10 +142,38 @@ footer{font-size:12px;margin:30px auto;max-width:860px}
 <div id="wikiOptions" class="bar" hidden><label>Extract<select id="extract">
 <option value="subject">Article or category members</option>
 <option value="list">List or table entries</option>
+<option value="table">Table rows (including plain text)</option>
 <option value="links">Article and all linked articles</option>
 </select></label></div>
 <p id="intro"></p>
 <form id="searchForm"><input aria-label="Wikipedia URL" required maxlength="2048"><button>Preview entries</button></form>
+<div id="tablePicker" hidden>
+<label>Source table<select id="primaryTable"></select></label>
+<div id="primarySample" class="scroll"></div>
+<div class="tableGrid">
+<label>Name column<select id="primaryName"></select></label>
+<label>Name language<select id="nameLanguage"><option value="en">English</option><option value="hu">Hungarian</option></select></label>
+<label>Unique identifier<select id="rowKey"></select></label>
+<label>Translation source<select id="tableTranslation">
+<option value="none">No translation</option><option value="same">Another column</option><option value="join">Another Wikipedia table</option>
+</select></label>
+</div>
+<small>Choose a unique, stable identifier for repeat imports. Check the language of the names in the sample.</small>
+<label id="localTranslation" hidden><span id="otherLanguage"></span><select id="otherName"></select></label>
+<div id="joinSettings" hidden>
+<label>Second Wikipedia URL<input type="url" id="translationUrl" placeholder="https://hu.wikipedia.org/wiki/…"></label>
+<button type="button" id="scanTranslation">Find translation tables</button>
+<div id="joinColumns" hidden>
+<label>Translation table<select id="secondaryTable"></select></label>
+<div id="secondarySample" class="scroll"></div>
+<div class="tableGrid">
+<label>Translated name<select id="translatedName"></select></label>
+<label>Match format<select id="matchFormat"><option value="text">Text (ignore case)</option><option value="hex">Six-digit hex color</option></select></label>
+<label>Match in source<select id="primaryMatch"></select></label>
+<label>Match in translation table<select id="secondaryMatch"></select></label>
+</div>
+<small>Only unique matches supply translations. Missing and ambiguous matches keep the source name.</small>
+</div></div></div>
 <div id="columns" hidden></div><button form="searchForm" id="previewList" hidden>Preview entries</button>
 </div>
 <div id="builder" hidden></div>

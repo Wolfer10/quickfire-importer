@@ -1,6 +1,6 @@
 import {readdir,readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-const expected=['index.html','import.html','app.css','shell.js','history.html','history.js','tables.html','database.html','database.js','tables.js','pager.js','ui.js','mapping.mjs','builder.mjs','query.mjs','sources.mjs','connect.js']
+const expected=['index.html','import.html','app.css','shell.js','history.html','history.js','tables.html','database.html','database.js','tables.js','pager.js','ui.js','mapping.mjs','builder.mjs','query.mjs','sources.mjs','table-rows.mjs','table-picker.js','connect.js']
 assert.deepEqual((await readdir('_site')).sort(),expected.sort())
 for(const page of expected.filter(name=>name.endsWith('.html'))){
  const html=await readFile('_site/'+page,'utf8')

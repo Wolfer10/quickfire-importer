@@ -51,6 +51,16 @@ For administrator access to the hosted backend, set `QUICKFIRE_API_ORIGIN` to th
 - For lists and tables, install the optional parser with `npm install --no-save jsdom@26.1.0`. Set `"mode":"list"` and run search to see numbered groups. Add e.g. `"groups":[1]` and search again to resolve titles and extract fields. Missing or merged titles stop the run.
 - For Wikidata, set `"source":"wikidata"` and put a public SPARQL SELECT query in `q`. Without `articleColumn`, search displays raw results only. For review, follow [the example](scripts/query-example.json) and select one unique Wikipedia article URL per row, all in one language. Limit the query to 500 rows and use ORDER BY for stable reviews. The client resolves those URLs through Wikipedia search and treats the other variables as candidate fields. Import history records Wikipedia as the source. Keep the query for provenance.
 
+### Wikipedia table rows
+
+Choose **Wikipedia URL → Table rows (including plain text)** and select **Find tables**. Check the three sample rows, choose the name column and confirm the language. The language defaults to the Wikipedia edition, but some Hungarian pages list English names. Blank names are skipped. The other cells are available for mapping. New destination columns start as ignored. You can also add shared manual values.
+
+For the CLI, install the same optional jsdom parser as list mode. Search with `{"mode":"table","q":"https://en.wikipedia.org/wiki/List_of_colors:_A–F"}` to see numbered tables and exact column labels. Set `table` and `name` to extract rows. Try a read-only review with `node scripts/quickfire.mjs review scripts/table-example.json`. This [example](scripts/table-example.json) uses only base fields. It leaves hex codes in the preview because fixed-length character columns are unsupported by the current mapping workflow.
+
+- Set `language` to `en` or `hu`. Set `otherName` to a second column for bilingual tables.
+- Alternatively, scan a second page and add a `join` object such as `{"q":"https://hu.wikipedia.org/wiki/Szín","table":4,"on":"Hex (RGB)","key":"RGB (hex) / jel","name":"Név","format":"hex"}`. Verify table numbers and headers against both scans. Only keys unique on both sides supply a translation. The two example lists can have no unique matches. Text matching ignores case and repeated spaces. Hex matching accepts six digits with an optional #. Missing or ambiguous translations reuse the source name on import.
+- The top-level `key` defaults to the name column. Choose a stable field unique across the article. Its normalized value, Wikipedia edition and page ID determine the record ID, independent of row order or page title. Rows share the article URL for attribution. Duplicate checks use the record ID and existing name and alias rules.
+
 ### Review before writing
 
 Search and review never call `/confirm`. Without `entity`, review lists the available entity keys and duplicate matches. Row indices in `fresh`, `duplicates`, `missingTranslations` and `selected` start at zero. Check names, especially when one language falls back to another. All fresh rows are selected by default. To narrow that set, add `"ids":["Q1781"]` using IDs returned by the preview.
@@ -172,4 +182,4 @@ The CLI supports the same fields in the import config. For example, use the foll
 
 ### Duplicate checks by topic
 
-Choose the target entity type in the importer or set `entity` in the CLI config. The initial untyped preview is provisional. The typed preview allows names and aliases shared with other types and reports those rows under `crossTopic`. Review the matches for people or objects that may already exist under another role. A matching stable key or source URL still blocks the row across all types. Same-type names, aliases, names with unknown type and repeated names within a batch also remain blocked. Changing the type requires a fresh preview.
+Choose the target entity type in the importer or set `entity` in the CLI config. The initial untyped preview is provisional. The typed preview allows names and aliases shared with other types and reports those rows under `crossTopic`. Review the matches for people or objects that may already exist under another role. A matching stable key still blocks the row across all types. Source URLs also block duplicates except for Wikipedia table rows, which share a page. Same-type names, aliases, names with unknown type and repeated names within a batch also remain blocked. Changing the type requires a fresh preview.

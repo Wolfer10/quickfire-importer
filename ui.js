@@ -1,3 +1,4 @@
+import {tablePicker} from './table-picker.js'
 import {listGroups} from './sources.mjs'
 import {sourceKey,fieldTypes,suggestUnique,describePlan} from './mapping.mjs'
 import {initBuilder} from './builder.mjs'
@@ -14,6 +15,7 @@ const selected=()=>entryRows().filter(el=>el.querySelector('input').checked)
 const next=find('#next'),back=find('#back'),actions=find('#actions')
 const entity=()=>type.selectedOptions[0]?.text
 const headlines=['Choose a source','Select entries','Check column mappings','Confirm import']
+const tables=tablePicker(find('#tablePicker'),request,busy)
 initBuilder(post)
 
 function duplicateCount(){
@@ -97,6 +99,7 @@ function configure(){
 picker.onchange=configure
 csv.onchange=configure
 function resetColumns(){
+ tables.reset()
  columns.replaceChildren()
  columns.hidden=true
  find('#previewList').hidden=true
@@ -106,6 +109,12 @@ term.oninput=extract.onchange=()=>{
  clear()
  stage(1,false)
  resetColumns()
+ if(source==='wikipedia'&&extract.value==='table'){
+  find('#intro').textContent='Choose a table and a name column. Plain text and linked cells are both included.'
+  form.querySelector('button').textContent='Find tables'
+  statusLine.textContent=''
+  return
+ }
  const scan=source==='wikipedia'&&extract.value==='list'
  if(source==='wikipedia')find('#intro').textContent=scan?'Choose the name column after scanning. Other columns will be available for mapping.':'Paste an article or category URL.'
  form.querySelector('button').textContent=scan?'Find lists':local()?'Search':'Preview entries'
@@ -254,9 +263,20 @@ form.onsubmit=e=>{
   clear()
   const q=term.value
   statusLine.textContent=source==='wikipedia'?'Reading Wikipedia…':'Searching '+picker.selectedOptions[0].text+'…'
-  let rows=[],nameField=source==='wikipedia'?'Article title':'Name'
+  let stats,rows=[],nameField=source==='wikipedia'?'Article title':'Name'
   if(source==='wikipedia'){
-   if(extract.value==='list'){
+   if(extract.value==='table'){
+    if(find('#tablePicker').hidden){
+     await tables.scan(q)
+     form.querySelector('button').hidden=true
+     statusLine.textContent='Check the first three rows and choose the name column.'
+     return
+    }
+    const result=await tables.read()
+    rows=result.rows
+    stats=result.stats
+    nameField=result.nameField
+   }else if(extract.value==='list'){
     if(columns.hidden){
      const groups=listGroups(await request('/search',{q,scan:true}))
      if(!groups.length)throw Error('No linked entries found in tables or lists.')
@@ -300,14 +320,14 @@ form.onsubmit=e=>{
   for(const row of rows){
    if(source==='movies')row.fields={year:row.year,...row.details}
    if(source==='countries')row.fields={iso_alpha2:row.id,iso3:row.iso3,numeric:row.numeric,landlocked:row.landlocked}
-   if(source==='wikipedia')row.fields={wikidata_id:row.id.startsWith('Q')?row.id:null,...row.fields}
+   if(source==='wikipedia'&&!stats)row.fields={wikidata_id:row.id.startsWith('Q')?row.id:null,...row.fields}
   }
   statusLine.textContent='Comparing '+rows.length+' entries with Supabase…'
   const result=await request('/preview',{rows})
   statusLine.textContent='Loading table columns and saved mappings…'
   const {catalog,tracking}=await request('/catalog',{})
   find('#trackingWarning').hidden=!!tracking
-  preview={rows,...result,catalog,nameField,tracking}
+  preview={rows,...result,catalog,nameField,tracking,stats}
   displayPreview()
   stage(2)
  })
@@ -443,6 +463,7 @@ function renderMappings(){
  help.textContent=!catalog?'Base fields only. Install the Supabase import migration to map extra fields.':
   !entity?'Choose an entity type above to map the remaining fields.':
   !preview.fresh.length?'All rows are duplicates. These suggestions do not change existing records.':
+  preview.stats?'New columns start as ignored. Open a field to choose a destination.':
   'Check each destination. New columns are created only after approval.'
  const base=document.createElement('details')
  base.innerHTML='<summary>Automatic name and source fields</summary>'
@@ -457,8 +478,8 @@ function renderMappings(){
   line.append(title,destination)
   base.append(line)
  }
- fixed(nameField+' · Hungarian','quiz_item.name_hu')
- fixed(source==='wikipedia'?'English article title':'English name','quiz_item.name_en')
+ fixed(preview.stats?'Hungarian name':nameField+' · Hungarian','quiz_item.name_hu')
+ fixed(source==='wikipedia'&&!preview.stats?'English article title':'English name','quiz_item.name_en')
  fixed('Source URL','quiz_item.source_url')
  if(!entity||!catalog){
   for(const field of fields)fixed(field,catalog?'Choose entity type':'Ignored')
@@ -470,7 +491,7 @@ function renderMappings(){
  for(const field of fields){
   const values=indices.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
   if(!values.length){fixed(field,'No values · ignored');continue}
-  const proposed=suggestUnique(field,values,entity,source,catalog,used)
+  const proposed=suggestUnique(field,values,entity,source,catalog,used,!!preview.stats)
   const row=document.createElement('details')
   row.className='mapping'
   row.innerHTML='<summary><span class="route"></span><small></small></summary><div class="editor"><strong></strong><label>Store as<select></select></label><label>Destination name<input placeholder="Destination"></label><label>Data type<select></select></label></div>'
@@ -513,6 +534,7 @@ function renderMappings(){
    const existing=mode.value==='column'&&Object.hasOwn(cols,name.value)
    const fact=mode.value==='fact'&&catalog.predicates[name.value]
    if(existing)kind.value=cols[name.value]
+   else if(!kind.value)kind.value=proposed.type
    if(fact)kind.value=fact==='decimal'?'numeric':fact
    if(mode.value==='lookup')kind.value='text'
    name.disabled=mode.value==='ignore'
@@ -522,6 +544,7 @@ function renderMappings(){
    route.textContent=field+' → '+target
    row.querySelector('summary small').textContent=String(values[0]).slice(0,48)+' · '+(mode.value==='ignore'?'Ignored':kind.value)
    hint.textContent=mode.value==='ignore'&&field==='wikidata_id'?'Included in quiz_item.stable_key':
+    existing&&!kind.value?'Unsupported column type ('+cols[name.value]+'). Choose another destination.':
     mode.value==='column'?(existing?'Existing column':'New column'):''
    const targets=mode.value==='fact'?catalog.predicates:mode.value==='column'?cols:{}
    options.replaceChildren(...Object.keys(targets).filter(k=>!k.endsWith('_id')).map(k=>new Option(k,k)))
@@ -613,6 +636,10 @@ function renderEntries(){
  const hasDetails=fields.some(field=>field!=='wikidata_id')
  note.textContent=(hasDetails?'Scroll across to check source values.':
   'Only names and source identifiers were found. No other source fields were extracted.')
+ if(preview.stats){
+  const s=preview.stats
+  note.textContent=s.total+' table rows · '+s.blankNames+' blank names skipped · '+s.translated+' translations · '+s.unmatched+' unmatched · '+s.ambiguous+' ambiguous. Missing translations reuse the source name.'
+ }
  const table=document.createElement('table')
  table.setAttribute('aria-label','New entries and source values')
  const header=table.createTHead().insertRow()
@@ -643,6 +670,11 @@ function renderEntries(){
   label.append(box,row.hu||row.en||row.title)
   const cell=tr.insertCell()
   cell.append(label)
+  if(row.ambiguous){
+   const note=document.createElement('small')
+   note.textContent='Multiple matches · translation skipped'
+   cell.append(document.createElement('br'),note)
+  }
   if(other.has(i)){
    const note=document.createElement('small')
    note.textContent='Allowed · also matches '+other.get(i).map(x=>x.topic+' '+x.match).join(', ')
@@ -659,7 +691,14 @@ function renderEntries(){
   link.target='_blank'
   link.rel='noopener'
   link.textContent=(row.title||row.id)+' ↗'
-  tr.insertCell().append(link)
+  const sourceCell=tr.insertCell()
+  sourceCell.append(link)
+  if(row.translationUrl){
+   const translation=link.cloneNode()
+   translation.href=row.translationUrl
+   translation.textContent='Translation ↗'
+   sourceCell.append(document.createElement('br'),translation)
+  }
   return tr
  })
  list.id='entries'

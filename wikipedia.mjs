@@ -15,7 +15,7 @@ function parsePage(value){
  return {lang:match[1],origin:'https://'+match[1]+'.wikipedia.org',title}
 }
 
-export async function wikipedia({q,links,cursor,scan,titles,term,language='en'},request=fetch){
+export async function wikipedia({q,links,cursor,scan,tableRows,titles,term,language='en'},request=fetch){
  if(term!==undefined&&(typeof term!=='string'||!term.trim()||term.length>160||
     typeof language!=='string'||!/^[a-z][a-z0-9-]{0,20}$/.test(language)))
   throw new WikipediaInputError('Enter a search term and Wikipedia language code.')
@@ -37,7 +37,14 @@ export async function wikipedia({q,links,cursor,scan,titles,term,language='en'},
  if(scan){
   const data=await query({action:'parse',page:title,redirects:1,prop:'text',disableeditsection:1})
   if(!data.parse?.text)throw new WikipediaInputError('No article content available.')
-  return {html:data.parse.text,origin}
+  const result={html:data.parse.text,origin}
+  if(tableRows){
+   const {pageid,title:canonical}=data.parse
+   if(!Number.isSafeInteger(pageid)||pageid<1||!canonical)throw new WikipediaInputError('Missing Wikipedia page identity.')
+   result.pageid=pageid
+   result.url=origin+'/wiki/'+encodeURIComponent(canonical.replaceAll(' ','_'))
+  }
+  return result
  }
  const originals=new Map()
  let pages,next=null
