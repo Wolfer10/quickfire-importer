@@ -128,7 +128,10 @@ test('agent key permits review and tracked base imports, without Google auth',as
  await assert.rejects(api.post('/bulk-edit',{}),/1–500/)
  const denied=await request('',{headers:{Origin:process.env.PAGES_ORIGIN,Authorization:'Quickfire '+key},body:JSON.stringify({route:'/confirm',input:{}})})
  assert.equal(denied.status,403)
- for(const input of [{source:'wiktionary'},{source:'wikipedia',allowLegacy:true},{source:'wikipedia',mappings:[{}]}])
+ const dictionary={source:'wiktionary',reviewCode:'a'.repeat(64),mappings:[]}
+ await assert.rejects(api.post('/confirm',dictionary),/Hungarian headwords/)
+ for(const input of [{source:'wiktionary'},{...dictionary,records:[]},{...dictionary,manual:[]},
+   {...dictionary,mappings:[{}]},{...dictionary,allowLegacy:true},{source:'wikipedia',allowLegacy:true},{source:'wikipedia',mappings:[{}]}])
   await assert.rejects(api.post('/confirm',input),/limited/)
  await assert.rejects(api.post('/confirm',{source:'wikipedia',mappings:[]}),/Preview between|Configure the server/)
  process.env.QUICKFIRE_AGENT_KEY='b'.repeat(64)

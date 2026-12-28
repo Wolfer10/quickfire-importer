@@ -115,7 +115,7 @@ export async function run(api,action,config,approval){
  if(!['search','review','confirm'].includes(action))throw Error('Use questions, answers, search, review, confirm, edit-review or edit-confirm.')
  const {post,origin}=api
  if(config.source==='wiktionary'){
-  if(action==='confirm'&&(!approval||api.agent))throw Error('Administrator review code required.')
+  if(action==='confirm'&&!approval)throw Error('Dictionary review code required.')
   const route=action==='review'?'/preview':'/'+action
   return post(route,{...config,reviewCode:approval})
  }

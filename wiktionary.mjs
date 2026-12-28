@@ -191,8 +191,8 @@ export async function searchWords({words,category,cursor,edition='both'},request
 
 export async function dictionaryRequest(route,input,actor,env=process.env,request=fetch){
  const commit=route==='/confirm'
- if(!['/search','/preview','/confirm'].includes(route)||commit&&actor==='agent:quickfire')
-  throw new ImportError('Administrator confirmation required.')
+ if(!['/search','/preview','/confirm'].includes(route))
+  throw new ImportError('Unsupported dictionary route.')
  const report=await searchWords(input,request)
  if(route==='/search')return report
  const {rows}=report
@@ -205,7 +205,7 @@ export async function dictionaryRequest(route,input,actor,env=process.env,reques
  const records=rows.filter(r=>ids.includes(r.id))
  const reviewCode=createHash('sha256').update(JSON.stringify([actor,records,duplicates])).digest('hex')
  if(!commit)return {...report,duplicates,fresh,selected:ids,
-  reviewCode:records.length&&actor!=='agent:quickfire'?reviewCode:undefined}
+  reviewCode:records.length?reviewCode:undefined}
  if(!records.length||input.reviewCode!==reviewCode)throw new ImportError('Source or selection changed. Review again.')
  return schemaRPC('qf_dictionary_import',{records,administrator:actor},env,request)
 }

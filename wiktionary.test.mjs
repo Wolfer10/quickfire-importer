@@ -63,21 +63,30 @@ test('review is read only, filters saved spellings, and binds approval to source
   return Response.json({query:{pages:[{...enDog,revisions:[{...enDog.revisions[0],revid:revision}]},english('eb','===Noun===\n# dog')]}})
  }
  const cfg={source:'wiktionary',words:['kutya','eb'],edition:'en'}
- const api=actor=>({post:(route,x)=>dictionaryRequest(route,x,actor,{SUPABASE_SECRET_KEY:'test'},fetch)})
+ const api=actor=>({agent:actor==='agent:quickfire',post:(route,x)=>dictionaryRequest(route,x,actor,{SUPABASE_SECRET_KEY:'test'},fetch)})
  const report=await run(api('admin'),'review',cfg)
  assert.deepEqual(report.duplicates,['eb'])
  assert.deepEqual(report.selected,['kutya'])
  const code=report.reviewCode
  assert.ok(code)
- assert.equal((await run(api('agent:quickfire'),'review',cfg)).reviewCode,undefined)
- await assert.rejects(run(api('agent:quickfire'),'confirm',cfg,code),/Administrator/)
+ const agent=api('agent:quickfire')
+ const agentCode=(await run(agent,'review',cfg)).reviewCode
+ assert.ok(agentCode)
+ assert.notEqual(agentCode,code)
+ await assert.rejects(run(agent,'confirm',cfg),/review code/)
+ await assert.rejects(run(agent,'confirm',cfg,code),/Review/)
+ await assert.rejects(run(agent,'confirm',{...cfg,ids:[]},agentCode),/Review/)
  await assert.rejects(run(api('another'),'confirm',cfg,code),/Review/)
  await assert.rejects(run(api('admin'),'confirm',{...cfg,ids:['eb']},code),/Selection/)
  revision++
+ await assert.rejects(run(agent,'confirm',cfg,agentCode),/Review/)
  await assert.rejects(run(api('admin'),'confirm',cfg,code),/Review/)
  assert.equal(writes.length,0)
  revision--
  assert.equal((await run(api('admin'),'confirm',cfg,code)).count,1)
  assert.equal(writes.length,1)
  assert.equal(writes[0].records[0].lemma,'kutya')
+ assert.equal((await run(agent,'confirm',cfg,agentCode)).count,1)
+ assert.equal(writes[1].administrator,'agent:quickfire')
+ assert.deepEqual(writes[1].records,writes[0].records)
 })
