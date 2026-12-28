@@ -1,9 +1,18 @@
 import {ImportError} from './imports.mjs'
 
+const fold=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+
+function matches(row,listing,term){
+ const fields=listing?[row.topic_key,row.title,row.prompt]:[row.name_hu,row.name_en,...(row.accepted_names??[])]
+ return fields.some(field=>typeof field==='string'&&fold(field).includes(term))
+}
+
 export async function browseQuestions(route,input,env=process.env,request=fetch){
  if(!input||typeof input!=='object'||Array.isArray(input))throw new ImportError('Expected an input object.')
  const listing=route==='/questions'
- const {page=1,pageSize=listing?20:50,topicKey}=input
+ const {page=1,pageSize=listing?20:50,topicKey,search=''}=input
+ if(typeof search!=='string'||search.length>200)throw new ImportError('Use a search string of up to 200 characters.')
+ const term=fold(search.trim())
  const max=listing?50:100
  const offset=(page-1)*pageSize
  if(!Number.isSafeInteger(page)||page<1||!Number.isInteger(pageSize)||pageSize<1||pageSize>max||!Number.isSafeInteger(offset+pageSize))
@@ -28,12 +37,31 @@ export async function browseQuestions(route,input,env=process.env,request=fetch)
    if(!response.ok)throw Error('Supabase lookup failed for '+name)
    return {total,rows:await response.json()}
  }
+ // Filter before paging. The RPCs return unfiltered totals and may cap each
+ // response, so advance by the actual batch length and retain only this page.
+ async function readPage(name,args,order){
+   if(!term)return read(name,args,{order,offset,limit:pageSize})
+   const rows=[]
+   let start=0,total=0
+   for(;;){
+     const batch=await read(name,args,{order,offset:start,limit:1000})
+     for(const row of batch.rows){
+       if(!matches(row,listing,term))continue
+       if(total>=offset&&rows.length<pageSize)rows.push(row)
+       total++
+     }
+     start+=batch.rows.length
+     if(start>=batch.total)return {rows,total}
+     if(!batch.rows.length)throw Error('Incomplete search results from '+name)
+   }
+ }
+
  const info=total=>({page,pageSize,total,totalPages:Math.ceil(total/pageSize),hasMore:offset+pageSize<total})
  if(!listing){
-   const {total,rows}=await read('game_answer_pool',{p_topic_key:topicKey},{order:'id.asc',offset,limit:pageSize})
+   const {total,rows}=await readPage('game_answer_pool',{p_topic_key:topicKey},'id.asc')
    return {topicKey,answers:rows,...info(total)}
  }
- const {total,rows}=await read('game_topic_catalog',{},{order:'topic_key.asc',offset,limit:pageSize})
+ const {total,rows}=await readPage('game_topic_catalog',{},'topic_key.asc')
  const questions=[]
  // Request only one ID per count and bound concurrent database work.
  for(let i=0;i<rows.length;i+=5){

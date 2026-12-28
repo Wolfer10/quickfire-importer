@@ -42,6 +42,67 @@ test('answer pages use stable ordering and preserve aliases on the last page',as
  assert.deepEqual(await run(api,'answers',input),{...input,answers:[answer],total:5,totalPages:3,hasMore:false})
 })
 
+test('question search checks title, prompt and key before paging and only counts visible results',async()=>{
+ const catalog=[
+   {topic_key:'art',title:'Art'},
+   {topic_key:'coffee',title:'KÁVÉ'},
+   {topic_key:'drinks',prompt:'Mondj egy kávéból készült italt!'},
+   {topic_key:'hu_kave'}
+ ]
+ const calls=[]
+ const request=async(url,options)=>{
+   if(url.pathname.endsWith('/game_topic_catalog'))return result(catalog,'0-3/4')
+   calls.push(JSON.parse(options.body).p_topic_key)
+   return result([{id:1}],'0-0/21',206)
+ }
+ const data=await browseQuestions('/questions',{search:'  KaVe ',page:2,pageSize:1},env,request)
+ assert.deepEqual(calls,['drinks'])
+ assert.deepEqual(data.questions,[{...catalog[2],answerCount:21}])
+ assert.equal(data.total,3)
+ assert.equal(data.totalPages,3)
+ assert.equal(data.hasMore,true)
+})
+
+test('answer search scans capped batches, matching names and aliases once per answer',async()=>{
+ const rows=[
+   {id:1,name_hu:'víz',accepted_names:null},
+   {id:2,name_hu:'TŰZ',accepted_names:['tűz','tuz']},
+   {id:3,name_en:'Tuzla'},
+   {id:4,accepted_names:['Tűzoltó']},
+   {id:5,name_en:'100%'}
+ ]
+ const offsets=[]
+ const request=async(url,options)=>{
+   assert.equal(JSON.parse(options.body).p_topic_key,'demo')
+   assert.equal(url.searchParams.get('order'),'id.asc')
+   const start=Number(url.searchParams.get('offset'))
+   offsets.push(start)
+   const part=rows.slice(start,start+2)
+   return result(part,start+'-'+(start+part.length-1)+'/5',206)
+ }
+ const search=(search,page=1)=>browseQuestions('/answers',{topicKey:'demo',pageSize:2,page,search},env,request)
+ const data=await search('TuZ',2)
+ assert.deepEqual(offsets,[0,2,4])
+ assert.deepEqual(data.answers,[rows[3]])
+ assert.equal(data.total,3)
+ assert.equal(data.hasMore,false)
+ assert.deepEqual((await search('tűz')).answers,rows.slice(1,3))
+ assert.deepEqual((await search('%')).answers,[rows[4]])
+ assert.deepEqual((await search('tuz',3)).answers,[])
+ assert.equal((await search('absent')).totalPages,0)
+})
+
+test('search validates input, preserves blank browsing and fails on incomplete scans',async()=>{
+ for(const search of [null,12,{},[], 'x'.repeat(201)]){
+   await assert.rejects(browseQuestions('/questions',{search},env),/search string/)
+ }
+ await browseQuestions('/questions',{search:'  '},env,async url=>{
+   assert.equal(url.searchParams.get('limit'),'20')
+   return result([],'*/0')
+ })
+ await assert.rejects(browseQuestions('/questions',{search:'abc'},env,async()=>result([],'*/2')),/Incomplete/)
+})
+
 test('invalid inputs fail before lookup, out-of-range pages are empty and missing counts fail',async()=>{
  for(const input of [{topicKey:null},{topicKey:' '},{page:0},{pageSize:101},{page:1.2},{page:'1'},{page:Number.MAX_SAFE_INTEGER}]){
    await assert.rejects(browseQuestions('/answers',{topicKey:'movies',...input},env),/topicKey|page/)

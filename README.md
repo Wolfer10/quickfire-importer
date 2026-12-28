@@ -51,6 +51,16 @@ Send authenticated POST requests to `/api` using either envelope below. The CLI 
 
 The first response lists active database topics in `questions`, ordered by `topic_key`, with an exact `answerCount` for each verified game pool. The Hungarian game applies additional prompt selection and localization. Pass a returned `topic_key` as `topicKey` to read `answers` in ID order. Names and aliases stay together on one answer. Unknown or inactive keys return an empty pool.
 
+Both routes accept an optional `search` string (up to 200 characters). Literal substring matching ignores case and accents. Blank searches return the unfiltered page. Question search checks the database title, prompt and topic key. Answer search checks Hungarian and English names and accepted aliases within the given topic. Each matching answer appears once. Pagination and totals apply to matches, while each question's `answerCount` still covers its entire verified pool.
+
+```json
+{"route":"/questions","input":{"search":"kave"}}
+```
+
+```json
+{"route":"/answers","input":{"topicKey":"hu_coffee","search":"jeges","pageSize":10}}
+```
+
 Pages start at 1. Both responses include `page`, `pageSize`, `total`, `totalPages` and `hasMore`. Question pages default to 20 (maximum 50) and answer pages to 50 (maximum 100). Local POST routes accept the input object directly and require a Supabase server key.
 
 For agent access, set the same random `QUICKFIRE_AGENT_KEY` (at least 32 characters) in Vercel production and the CLI runtime secret store. Redeploy after setting or rotating it. The CLI uses https://quickfire-importer-api.vercel.app by default when this key is present. Only override `QUICKFIRE_API_ORIGIN` with a trusted deployment, since it receives the key. Treat the agent key as a write credential. Agents can search, preview, inspect the catalog, plan changes and confirm tracked base imports and reviewed Wiktionary batches. Use "mappings":[] with no manual fields and confirm with the review code. Mapped writes, legacy writes, bulk renames and reversals remain administrator-only. Unset the agent key to use local mode or an admin session.
