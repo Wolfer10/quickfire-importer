@@ -89,6 +89,6 @@ test('CLI scans nested layout tables and reviews unlinked names, spans and edits
  const report=await run(api,'review',{...config,manual:[{name:'family',value:'primary'}]})
  assert.equal(report.rows[0].fields['Manual · family'],'primary')
  assert.deepEqual(report.mappings.map(m=>m.name),['family'])
- assert.equal(report.reviewCode,undefined)
+ assert.match(report.reviewCode,/^[a-f0-9]{64}$/)
  assert.deepEqual(paths,['/search','/search','/preview','/catalog','/plan'])
 })

@@ -134,8 +134,42 @@ test('agent key permits review and tracked base imports, without Google auth',as
    {...dictionary,mappings:[{}]},{...dictionary,allowLegacy:true},{source:'wikipedia',allowLegacy:true},{source:'wikipedia',mappings:[{}]}])
   await assert.rejects(api.post('/confirm',input),/limited/)
  await assert.rejects(api.post('/confirm',{source:'wikipedia',mappings:[]}),/Preview between|Configure the server/)
+ const mapped={source:'wikipedia',mappings:[{mode:'column'}],approval:'c'.repeat(64)}
+ await assert.rejects(api.post('/confirm',mapped),/Preview between|Configure the server/)
+ for(const change of [{approval:undefined},{approval:'invalid'},{allowLegacy:true},{source:'wiktionary'},
+   ...['attribute','fact','lookup'].map(mode=>({mappings:[...mapped.mappings,{mode}]}))])
+  await assert.rejects(api.post('/confirm',{...mapped,...change}),/limited/)
  process.env.QUICKFIRE_AGENT_KEY='b'.repeat(64)
  await assert.rejects(api.post('/catalog',{}),/Invalid agent/)
  delete process.env.QUICKFIRE_AGENT_KEY
  await assert.rejects(api.post('/catalog',{}),/Invalid agent/)
+})
+
+test('agent CLI binds column confirmation to the reviewed plan',async()=>{
+ const {run}=await import('./scripts/quickfire.mjs')
+ let token='a'.repeat(64)
+ const writes=[]
+ const api={agent:true,origin:'https://example.test',async post(route,input){
+  if(route==='/search')return {rows:[{id:'Q1',title:'Adele',en:'Adele',fields:{spotify_name:'Adele'}}]}
+  if(route==='/preview')return {fresh:[0],duplicates:[],revision:'r',types:[{id:28,type_key:'music_artist'}]}
+  if(route==='/catalog')return {tracking:true,catalog:{tables:{music_artist:{item_id:'bigint'}},saved:{}}}
+  if(route==='/plan')return {token,statements:['ALTER TABLE public.music_artist ADD COLUMN spotify_name text']}
+  assert.equal(route,'/confirm')
+  writes.push(input)
+  return {count:1,batch:123}
+ }}
+ const config={q:'https://en.wikipedia.org/wiki/Adele',entity:'music_artist',
+  mappings:[{mode:'column',field:'spotify_name',name:'spotify_name',type:'text'}]}
+ const {reviewCode}=await run(api,'review',config)
+ assert.match(reviewCode,/^[a-f0-9]{64}$/)
+ token='b'.repeat(64)
+ await assert.rejects(run(api,'confirm',config,reviewCode),/review changed/)
+ token='a'.repeat(64)
+ const lookup={...config,mappings:[{...config.mappings[0],mode:'lookup'}]}
+ assert.equal((await run(api,'review',lookup)).reviewCode,undefined)
+ await assert.rejects(run(api,'confirm',lookup,reviewCode),/column mappings only/)
+ assert.equal(writes.length,0)
+ await run(api,'confirm',config,reviewCode)
+ assert.equal(writes[0].approval,token)
+ assert.deepEqual(writes[0].mappings,config.mappings)
 })

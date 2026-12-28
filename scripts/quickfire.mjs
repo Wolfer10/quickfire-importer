@@ -165,10 +165,11 @@ export async function run(api,action,config,approval){
  const plan=mappings.length?await post('/plan',payload):{statements:[]}
  if(mappings.length&&!plan.token)throw Error('Backend did not return a plan approval token.')
  const changes=catalog?describePlan(config.entity,catalog,mappings).additions:[]
+ const permitted=!api.agent||mappings.every(m=>m.mode==='column')
  const reviewCode=createHash('sha256').update(JSON.stringify([origin,payload,plan,tracking,changes])).digest('hex')
  if(action==='review')return {...report,entity:config.entity,tracking,selected,suggestions,mappings,changes,
-  statements:plan.statements,samples:plan.samples,reviewCode:tracking&&(!api.agent||!mappings.length)?reviewCode:undefined}
- if(api.agent&&mappings.length)throw Error('Agent confirmation requires mappings: [] and no manual fields.')
+  statements:plan.statements,samples:plan.samples,reviewCode:tracking&&permitted?reviewCode:undefined}
+ if(!permitted)throw Error('Agent confirmation supports column mappings only.')
  if(!tracking||approval!==reviewCode)throw Error('Tracking unavailable or review changed. Review again before confirming.')
  return post('/confirm',{...payload,approval:plan.token})
 }

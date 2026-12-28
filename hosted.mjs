@@ -31,16 +31,18 @@ export default async function handler(req,res){
    const digest=value=>createHash('sha256').update(value).digest()
    if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
      return fail(401,'Invalid agent credentials.')
-   const baseImport=route==='/confirm'&&['wikipedia','movies','countries'].includes(input?.source)&&
-     !input.allowLegacy&&(!input.mappings||(Array.isArray(input.mappings)&&!input.mappings.length))
+   const trackedImport=route==='/confirm'&&['wikipedia','movies','countries'].includes(input?.source)&&
+     !input.allowLegacy&&(input.mappings===undefined||Array.isArray(input.mappings)&&(
+       !input.mappings.length||input.mappings.length<=64&&input.mappings.every(m=>m?.mode==='column')&&
+       typeof input.approval==='string'&&/^[a-f0-9]{64}$/.test(input.approval)))
    const dictionaryImport=route==='/confirm'&&input?.source==='wiktionary'&&
      typeof input.reviewCode==='string'&&input.reviewCode.length===64&&
      Object.keys(input).every(k=>['source','edition','category','cursor','words','ids','reviewCode','mappings'].includes(k))&&
      (input.mappings===undefined||(Array.isArray(input.mappings)&&!input.mappings.length))
    const aliasConfirm=route==='/bulk-edit/confirm'&&Array.isArray(input?.edits)&&input.edits.length>0&&
      input.edits.every(edit=>edit&&Array.isArray(edit.addAliases)&&!Object.hasOwn(edit,'hu')&&!Object.hasOwn(edit,'en'))
-   if(!baseImport&&!dictionaryImport&&!aliasConfirm&&!['/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
-     return fail(403,'Agent access is limited to search, review, tracked base imports and reviewed Wiktionary imports.')
+   if(!trackedImport&&!dictionaryImport&&!aliasConfirm&&!['/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
+     return fail(403,'Agent access is limited to search, review, tracked base or reviewed column imports, reviewed Wiktionary imports and alias additions.')
    administrator='agent:quickfire'
  }else{
    if(!/^Bearer [^\s]+$/.test(auth))return fail(401,'Sign in with Google.')
