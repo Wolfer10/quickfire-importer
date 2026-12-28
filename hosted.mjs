@@ -37,7 +37,9 @@ export default async function handler(req,res){
      typeof input.reviewCode==='string'&&input.reviewCode.length===64&&
      Object.keys(input).every(k=>['source','edition','category','cursor','words','ids','reviewCode','mappings'].includes(k))&&
      (input.mappings===undefined||(Array.isArray(input.mappings)&&!input.mappings.length))
-   if(!baseImport&&!dictionaryImport&&!['/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
+   const aliasConfirm=route==='/bulk-edit/confirm'&&Array.isArray(input?.edits)&&input.edits.length>0&&
+     input.edits.every(edit=>edit&&Array.isArray(edit.addAliases)&&!Object.hasOwn(edit,'hu')&&!Object.hasOwn(edit,'en'))
+   if(!baseImport&&!dictionaryImport&&!aliasConfirm&&!['/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
      return fail(403,'Agent access is limited to search, review, tracked base imports and reviewed Wiktionary imports.')
    administrator='agent:quickfire'
  }else{

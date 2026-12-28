@@ -39,7 +39,7 @@ test('saved edits use separate approval, bound to the current user, inaccessible
   return Response.json({count:1})
  })}
  assert.equal((await run(api,'edit-review',draft)).reviewCode,undefined)
- await assert.rejects(run(api,'edit-confirm',draft,code),/Administrator/)
+ await assert.rejects(run(api,'edit-confirm',draft,code),/administrator/i)
  await assert.rejects(bulkEdit('/bulk-edit/confirm',{...draft,reviewCode:code},agent),/administrator/)
  api.agent=false
  assert.equal((await run(api,'edit-review',draft)).reviewCode,code)
@@ -55,4 +55,9 @@ test('only saved edits accept validated alias additions',async()=>{
  for(const value of [[],null,'cat',[' '],[2],['a'.repeat(513)],Array(51).fill('x')])
   await assert.rejects(call(value),/aliases|names/)
  await assert.rejects(call(['cat'],'/bulk-edit'),/Draft/)
+ const reviewCode='a'.repeat(64)
+ const aliasBatch={...draft,edits:[{id:'Q1',addAliases:['cica']}]}
+ const request=async(url,options)=>Response.json(JSON.parse(options.body).approval?{count:1}:{reviewCode})
+ assert.equal((await bulkEdit('/bulk-edit/preview',aliasBatch,agent,env,request)).reviewCode,reviewCode)
+ assert.equal((await bulkEdit('/bulk-edit/confirm',{...aliasBatch,reviewCode},agent,env,request)).count,1)
 })

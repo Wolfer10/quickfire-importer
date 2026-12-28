@@ -12,7 +12,7 @@ await db.exec(`
  create table quiz_item(stable_key text primary key,entity_type_id bigint,name_hu text,name_en text,accepted_names text[],updated_at timestamptz default now());
  insert into quiz_item values ('a',1,'Cat','Cat',array['Cat','old']),('b',1,'Dog','Dog',array['Dog']),('c',2,'Fox','Fox',array['Fox']);
 `)
-for(const file of ['202610120005_bulk_names','202612280001_bulk_aliases'])
+for(const file of ['202610120005_bulk_names','202612280001_bulk_aliases','202612280002_agent_aliases'])
  await db.exec(fs.readFileSync('supabase/migrations/'+file+'.sql','utf8'))
 const run=async(edits,code=null)=>(await db.query("select qf_bulk_names('general_item',$1,'admin',$2) result",[JSON.stringify(edits),code])).rows[0].result
 const edits=[{id:'a',addAliases:['kitty',' KITTY ','old','Fox']}]
@@ -25,5 +25,11 @@ assert.equal((await run(edits,preview.reviewCode)).count,1)
 await assert.rejects(run(edits,preview.reviewCode),/Review changed/)
 await assert.rejects(run(edits,(await run(edits)).reviewCode),/No changes/)
 assert.deepEqual((await run([{id:'a',hu:'Macska',addAliases:['cica']}])).changes[0].after.aliases.sort(),['Cat','Macska','old','kitty','Fox','cica'].sort())
+const agentRun=async(edits,code=null)=>(await db.query("select qf_bulk_names('general_item',$1,'agent:quickfire',$2) result",[JSON.stringify(edits),code])).rows[0].result
+const aliases=[{id:'a',addAliases:['cica']}]
+await assert.rejects(agentRun(aliases,(await run(aliases)).reviewCode),/Review changed/)
+const rename=[{id:'a',hu:'Macska',addAliases:['cica']}]
+await assert.rejects(agentRun(rename,(await agentRun(rename)).reviewCode),/Review changed/)
+assert.equal((await agentRun(aliases,(await agentRun(aliases)).reviewCode)).count,1)
 await db.close()
 console.log('Alias checks passed')

@@ -53,10 +53,12 @@ export async function bulkEdit(route,input,administrator,env=process.env,request
   return {...result,rows:updated,changes}
  }
  if(typeof entity!=='string'||!/^[a-z][a-z0-9_]{0,47}$/.test(entity))throw new ImportError('Choose an entity for saved edits.')
+ const agent=administrator==='agent:quickfire'
+ const aliasOnly=edits.every(edit=>edit.addAliases&&!Object.hasOwn(edit,'hu')&&!Object.hasOwn(edit,'en'))
  const commit=route==='/bulk-edit/confirm'
- if(commit&&(administrator==='agent:quickfire'||typeof input.reviewCode!=='string'||!/^[a-f0-9]{64}$/.test(input.reviewCode)))
+ if(commit&&((agent&&!aliasOnly)||typeof input.reviewCode!=='string'||!/^[a-f0-9]{64}$/.test(input.reviewCode)))
   throw new ImportError('An administrator must review and approve these edits.')
  const result=await schemaRPC('qf_bulk_names',{entity,edits,administrator,approval:commit?input.reviewCode:null},env,request)
- if(administrator==='agent:quickfire')delete result.reviewCode
+ if(agent&&!aliasOnly)delete result.reviewCode
  return result
 }

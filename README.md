@@ -53,7 +53,7 @@ The first response lists active database topics in `questions`, ordered by `topi
 
 Pages start at 1. Both responses include `page`, `pageSize`, `total`, `totalPages` and `hasMore`. Question pages default to 20 (maximum 50) and answer pages to 50 (maximum 100). Local POST routes accept the input object directly and require a Supabase server key.
 
-For agent access, set the same random `QUICKFIRE_AGENT_KEY` (at least 32 characters) in Vercel production and the CLI runtime secret store. Redeploy after setting or rotating it. The CLI uses https://quickfire-importer-api.vercel.app by default when this key is present. Only override `QUICKFIRE_API_ORIGIN` with a trusted deployment, since it receives the key. Treat the agent key as a write credential. Agents can search, preview, inspect the catalog, plan changes and confirm tracked base imports and reviewed Wiktionary batches. Use "mappings":[] with no manual fields and confirm with the review code. Mapped writes, legacy writes, bulk edits and reversals remain administrator-only. Unset the agent key to use local mode or an admin session.
+For agent access, set the same random `QUICKFIRE_AGENT_KEY` (at least 32 characters) in Vercel production and the CLI runtime secret store. Redeploy after setting or rotating it. The CLI uses https://quickfire-importer-api.vercel.app by default when this key is present. Only override `QUICKFIRE_API_ORIGIN` with a trusted deployment, since it receives the key. Treat the agent key as a write credential. Agents can search, preview, inspect the catalog, plan changes and confirm tracked base imports and reviewed Wiktionary batches. Use "mappings":[] with no manual fields and confirm with the review code. Mapped writes, legacy writes, bulk renames and reversals remain administrator-only. Unset the agent key to use local mode or an admin session.
 
 For administrator access to the hosted backend, set `QUICKFIRE_API_ORIGIN` to the trusted HTTPS deployment origin and `QUICKFIRE_ACCESS_TOKEN` to a current Quickfire administrator access token in the client process environment. Keep tokens out of files, arguments and chat. Deploy the updated backend before using keyword search there. The CLI uses the same authenticated API as the hosted frontend.
 
@@ -199,11 +199,11 @@ Choose the target entity type in the importer or set `entity` in the CLI config.
 
 ## Bulk English and Hungarian name edits and aliases
 
-The CLI and API support 1–500 edits at a time. Each edit has a unique `id` and at least one nonblank `hu` or `en` string or, for saved rows only, `addAliases`. Leave a language out to keep its current value. The agent key can edit drafts and preview proposed database changes. Only an administrator can save.
+The CLI and API support 1–500 edits at a time. Each edit has a unique `id` and at least one nonblank `hu` or `en` string or, for saved rows only, `addAliases`. Leave a language out to keep its current value. The agent key can edit drafts and preview proposed database changes. Only an administrator can save renames. Agents can confirm reviewed alias-only batches.
 
 ### Append aliases to saved answers
 
-Apply `supabase/migrations/202612280001_bulk_aliases.sql` after 202610120005 and before deploying the updated API. POST to `https://quickfire-importer-api.vercel.app/api` with the usual authentication.
+Apply `supabase/migrations/202612280001_bulk_aliases.sql` and then `supabase/migrations/202612280002_agent_aliases.sql` before deploying the updated API. POST to `https://quickfire-importer-api.vercel.app/api` with the usual authentication.
 
 ```json
 {"route":"/bulk-edit/preview","input":{"entity":"general_item","edits":[{"id":"WP-Q42630","addAliases":["szibériai"]}]}}
@@ -211,7 +211,7 @@ Apply `supabase/migrations/202612280001_bulk_aliases.sql` after 202610120005 and
 
 Use the entity type and stable key, not the topic key or numeric ID. Provide 1–50 nonblank strings per row, each up to 512 characters without control characters. Alias-only edits preserve both display names and existing aliases. You may combine additions with a rename. Whitespace is collapsed and duplicates ignore case and Unicode composition but retain accent differences. Draft edits reject this field.
 
-Inspect `changes[].after.aliases`, `duplicates` and `crossTopic`. Skip unchanged batches (confirmation returns No changes). Same-type conflicts block confirmation. Only an administrator receives a usable reviewCode. Repeat the same input with that code inside input and route `/bulk-edit/confirm`. The response contains batch and count. Verify saved aliases through /answers.
+Inspect `changes[].after.aliases`, `duplicates` and `crossTopic`. Skip unchanged batches (confirmation returns No changes). Same-type conflicts block confirmation. The agent key receives a review code for alias-only batches. Renames still require an administrator. Repeat the same input with that code inside input and route `/bulk-edit/confirm`. The response contains batch and count. Verify saved aliases through /answers.
 
 Run `node scripts/quickfire.mjs edit-review scripts/cat-aliases.json` to preview six Hungarian cat breeds.
 

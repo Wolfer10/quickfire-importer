@@ -17,7 +17,6 @@ export function client(env=process.env,request=fetch){
   headers.Authorization=agent?'Quickfire '+agent:'Bearer '+env.QUICKFIRE_ACCESS_TOKEN
  }
  async function post(route,input){
-  if(agent&&route==='/bulk-edit/confirm')throw Error('An administrator must review and confirm the import.')
   const body=JSON.stringify(hosted?{route,input}:input)
   const response=await request(origin+(hosted?'/api':route),{
    method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(120000)
@@ -109,7 +108,7 @@ export async function run(api,action,config,approval){
  if(action==='questions'||action==='answers')return api.post('/'+action,config)
  if(action==='edit-review'||action==='edit-confirm'){
   const commit=action==='edit-confirm'
-  if(commit&&(api.agent||!approval))throw Error('Administrator review code required.')
+  if(commit&&!approval)throw Error('Review code required.')
   return api.post(commit?'/bulk-edit/confirm':'/bulk-edit/preview',{entity:config.entity,edits:config.edits,reviewCode:approval})
  }
  if(!['search','review','confirm'].includes(action))throw Error('Use questions, answers, search, review, confirm, edit-review or edit-confirm.')
