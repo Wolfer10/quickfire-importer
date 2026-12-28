@@ -45,3 +45,14 @@ test('saved edits use separate approval, bound to the current user, inaccessible
  assert.equal((await run(api,'edit-review',draft)).reviewCode,code)
  assert.deepEqual(await run(api,'edit-confirm',draft,code),{count:1})
 })
+
+test('only saved edits accept validated alias additions',async()=>{
+ const call=(addAliases,route='/bulk-edit/preview')=>bulkEdit(route,{...draft,edits:[{id:'Q1',addAliases}]},agent,env,async(url,options)=>{
+  assert.deepEqual(JSON.parse(options.body).edits,[{id:'Q1',addAliases:['szibériai']}])
+  return Response.json({changes:[]})
+ })
+ assert.deepEqual(await call([' szibériai ']),{changes:[]})
+ for(const value of [[],null,'cat',[' '],[2],['a'.repeat(513)],Array(51).fill('x')])
+  await assert.rejects(call(value),/aliases|names/)
+ await assert.rejects(call(['cat'],'/bulk-edit'),/Draft/)
+})

@@ -1,0 +1,41 @@
+{
+  "entity": "general_item",
+  "edits": [
+    {
+      "id": "WP-Q42675",
+      "addAliases": [
+        "man-szigeti"
+      ]
+    },
+    {
+      "id": "WP-Q42673",
+      "addAliases": [
+        "japán csonkafarkú"
+      ]
+    },
+    {
+      "id": "WP-Q7964",
+      "addAliases": [
+        "amerikai drótszőrű"
+      ]
+    },
+    {
+      "id": "WP-Q42636",
+      "addAliases": [
+        "skót lógófülű"
+      ]
+    },
+    {
+      "id": "WP-Q42630",
+      "addAliases": [
+        "szibériai"
+      ]
+    },
+    {
+      "id": "WP-Q42720",
+      "addAliases": [
+        "török angóra"
+      ]
+    }
+  ]
+}

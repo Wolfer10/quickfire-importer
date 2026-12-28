@@ -197,9 +197,23 @@ The CLI supports the same fields in the import config. For example, use the foll
 
 Choose the target entity type in the importer or set `entity` in the CLI config. The initial untyped preview is provisional. The typed preview allows names and aliases shared with other types and reports those rows under `crossTopic`. Review the matches for people or objects that may already exist under another role. A matching stable key still blocks the row across all types. Source URLs also block duplicates except for Wikipedia table rows, which share a page. Same-type names, aliases, names with unknown type and repeated names within a batch also remain blocked. Changing the type requires a fresh preview.
 
-## Bulk English and Hungarian name edits
+## Bulk English and Hungarian name edits and aliases
 
-The CLI and API support 1–500 edits at a time. Each edit has a unique `id` and at least one nonblank `hu` or `en` string. Leave a language out to keep its current value. The agent key can edit drafts and preview proposed database changes. Only an administrator can save.
+The CLI and API support 1–500 edits at a time. Each edit has a unique `id` and at least one nonblank `hu` or `en` string or, for saved rows only, `addAliases`. Leave a language out to keep its current value. The agent key can edit drafts and preview proposed database changes. Only an administrator can save.
+
+### Append aliases to saved answers
+
+Apply `supabase/migrations/202612280001_bulk_aliases.sql` after 202610120005 and before deploying the updated API. POST to `https://quickfire-importer-api.vercel.app/api` with the usual authentication.
+
+```json
+{"route":"/bulk-edit/preview","input":{"entity":"general_item","edits":[{"id":"WP-Q42630","addAliases":["szibériai"]}]}}
+```
+
+Use the entity type and stable key, not the topic key or numeric ID. Provide 1–50 nonblank strings per row, each up to 512 characters without control characters. Alias-only edits preserve both display names and existing aliases. You may combine additions with a rename. Whitespace is collapsed and duplicates ignore case and Unicode composition but retain accent differences. Draft edits reject this field.
+
+Inspect `changes[].after.aliases`, `duplicates` and `crossTopic`. Skip unchanged batches (confirmation returns No changes). Same-type conflicts block confirmation. Only an administrator receives a usable reviewCode. Repeat the same input with that code inside input and route `/bulk-edit/confirm`. The response contains batch and count. Verify saved aliases through /answers.
+
+Run `node scripts/quickfire.mjs edit-review scripts/cat-aliases.json` to preview six Hungarian cat breeds.
 
 ### Before import
 

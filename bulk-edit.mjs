@@ -1,6 +1,13 @@
 import {ImportError,reviewImport,schemaRPC} from './imports.mjs'
 
-function validate(edits){
+function cleanName(value){
+ if(typeof value!=='string'||!value.trim()||value.length>512||/[\x00-\x1f]/.test(value))
+  throw new ImportError('Use nonempty names of up to 512 characters.')
+ return value.trim().normalize('NFC')
+}
+
+function validate(edits,saved){
+ const allowed=saved?['id','hu','en','addAliases']:['id','hu','en']
  if(!Array.isArray(edits)||!edits.length||edits.length>500)throw new ImportError('Supply 1–500 name edits.')
  const seen=new Set()
  return edits.map(edit=>{
@@ -8,13 +15,15 @@ function validate(edits){
   if(typeof id!=='string'||!id.trim()||id.length>512||seen.has(id))throw new ImportError('Use unique source IDs or saved stable keys.')
   seen.add(id)
   const clean={id}
-  if(Object.keys(edit).some(k=>!['id','hu','en'].includes(k))||Object.keys(edit).length<2)
-   throw new ImportError('Each edit needs an id and a hu or en value.')
+  if(Object.keys(edit).some(k=>!allowed.includes(k))||Object.keys(edit).length<2)
+   throw new ImportError(saved?'Each edit needs id and hu, en or addAliases.':'Draft edits require id and hu or en.')
   for(const lang of ['hu','en'])if(Object.hasOwn(edit,lang)){
-   const value=edit[lang]
-   if(typeof value!=='string'||!value.trim()||value.length>512||/[\x00-\x1f]/.test(value))
-    throw new ImportError('Use nonempty names of up to 512 characters.')
-   clean[lang]=value.trim().normalize('NFC')
+   clean[lang]=cleanName(edit[lang])
+  }
+  if(Object.hasOwn(edit,'addAliases')){
+   if(!Array.isArray(edit.addAliases)||!edit.addAliases.length||edit.addAliases.length>50)
+    throw new ImportError('Supply 1–50 aliases per edit.')
+   clean.addAliases=edit.addAliases.map(cleanName)
   }
   return clean
  })
@@ -22,7 +31,7 @@ function validate(edits){
 
 export async function bulkEdit(route,input,administrator,env=process.env,request=fetch){
  const {entity,rows}=input
- const edits=validate(input.edits)
+ const edits=validate(input.edits,route!=='/bulk-edit')
  if(route==='/bulk-edit'){
   if(!Array.isArray(rows)||rows.some(r=>typeof r?.id!=='string'))throw new ImportError('Supply Wikipedia draft rows.')
   const pending=new Map(edits.map(e=>[e.id,e]))
