@@ -1,3 +1,4 @@
+import {browseQuestions} from './questions.mjs'
 import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
 import {createHash,timingSafeEqual} from 'node:crypto'
@@ -32,7 +33,7 @@ export default async function handler(req,res){
      return fail(401,'Invalid agent credentials.')
    const baseImport=route==='/confirm'&&['wikipedia','movies','countries'].includes(input?.source)&&
      !input.allowLegacy&&(!input.mappings||(Array.isArray(input.mappings)&&!input.mappings.length))
-   if(!baseImport&&!['/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
+   if(!baseImport&&!['/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
      return fail(403,'Agent access is limited to search, review and tracked base imports.')
    administrator='agent:quickfire'
  }else{
@@ -52,6 +53,7 @@ export default async function handler(req,res){
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
    if(input.source==='wiktionary'&&['/search','/preview','/confirm'].includes(route))
      return res.json(await dictionaryRequest(route,input,administrator))
+   if(route==='/questions'||route==='/answers')return res.json(await browseQuestions(route,input))
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')
      return res.json(route==='/tables'?await tableCache.read(input,administrator):await dashboard())

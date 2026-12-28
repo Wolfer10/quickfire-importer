@@ -106,12 +106,13 @@ async function articles(post,config){
 }
 
 export async function run(api,action,config,approval){
+ if(action==='questions'||action==='answers')return api.post('/'+action,config)
  if(action==='edit-review'||action==='edit-confirm'){
   const commit=action==='edit-confirm'
   if(commit&&(api.agent||!approval))throw Error('Administrator review code required.')
   return api.post(commit?'/bulk-edit/confirm':'/bulk-edit/preview',{entity:config.entity,edits:config.edits,reviewCode:approval})
  }
- if(!['search','review','confirm'].includes(action))throw Error('Use search, review, confirm, edit-review or edit-confirm.')
+ if(!['search','review','confirm'].includes(action))throw Error('Use questions, answers, search, review, confirm, edit-review or edit-confirm.')
  const {post,origin}=api
  if(config.source==='wiktionary'){
   if(action==='confirm'&&(!approval||api.agent))throw Error('Administrator review code required.')
@@ -176,7 +177,7 @@ export async function run(api,action,config,approval){
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  try{
   const [action,file,code]=process.argv.slice(2)
-  if(!file)throw Error('Usage: node scripts/quickfire.mjs search|review|confirm|edit-review|edit-confirm config.json [reviewCode]')
+  if(!file)throw Error('Usage: node scripts/quickfire.mjs questions|answers|search|review|confirm|edit-review|edit-confirm config.json [reviewCode]')
   const config=JSON.parse(await readFile(file,'utf8'))
   console.log(JSON.stringify(await run(client(),action,config,code),null,2))
  }catch(error){

@@ -40,6 +40,19 @@ node scripts/quickfire.mjs search scripts/query-example.json
 node scripts/quickfire.mjs review scripts/query-example.json
 ```
 
+### Browse questions and answers
+
+Send authenticated POST requests to `/api` using either envelope below. The CLI accepts the same input object in a JSON file with `node scripts/quickfire.mjs questions config.json` or `node scripts/quickfire.mjs answers config.json`.
+
+```json
+{"route":"/questions","input":{"page":1,"pageSize":20}}
+{"route":"/answers","input":{"topicKey":"movies","page":1,"pageSize":50}}
+```
+
+The first response lists active database topics in `questions`, ordered by `topic_key`, with an exact `answerCount` for each verified game pool. The Hungarian game applies additional prompt selection and localization. Pass a returned `topic_key` as `topicKey` to read `answers` in ID order. Names and aliases stay together on one answer. Unknown or inactive keys return an empty pool.
+
+Pages start at 1. Both responses include `page`, `pageSize`, `total`, `totalPages` and `hasMore`. Question pages default to 20 (maximum 50) and answer pages to 50 (maximum 100). Local POST routes accept the input object directly and require a Supabase server key.
+
 For agent access, set the same random `QUICKFIRE_AGENT_KEY` (at least 32 characters) in Vercel production and the CLI runtime secret store. Redeploy after setting or rotating it. The CLI uses https://quickfire-importer-api.vercel.app by default when this key is present. Only override `QUICKFIRE_API_ORIGIN` with a trusted deployment, since it receives the key. Treat the agent key as a write credential. Agents can search, preview, inspect the catalog, plan changes and confirm tracked base imports. Use "mappings":[] with no manual fields and confirm with the review code. Mapped writes, legacy writes, bulk edits, dictionary writes and reversals remain administrator-only. Unset the agent key to use local mode or an admin session.
 
 For administrator access to the hosted backend, set `QUICKFIRE_API_ORIGIN` to the trusted HTTPS deployment origin and `QUICKFIRE_ACCESS_TOKEN` to a current Quickfire administrator access token in the client process environment. Keep tokens out of files, arguments and chat. Deploy the updated backend before using keyword search there. The CLI uses the same authenticated API as the hosted frontend.

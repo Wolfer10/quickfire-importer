@@ -1,5 +1,6 @@
 import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
+import {browseQuestions} from './questions.mjs'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia} from './wikipedia.mjs'
 import {answerFile} from './quiz-paths.mjs'
@@ -86,6 +87,7 @@ export const server=createServer(async(req,res)=>{
     if(req.url==='/tables')return res.end(JSON.stringify(await tableCache.read(input,'local')))
     if(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm'].includes(req.url))
       return res.end(JSON.stringify(await bulkEdit(req.url,input,'local')))
+    if(req.url==='/questions'||req.url==='/answers')return res.end(JSON.stringify(await browseQuestions(req.url,input)))
     if(req.url==='/catalog')return res.end(JSON.stringify(await catalogResponse()))
     if(['/preview','/plan','/confirm'].includes(req.url))return res.end(JSON.stringify(await reviewImport(input,req.url==='/plan'?'plan':req.url==='/confirm')))
     if(input.source==='wikipedia'){
