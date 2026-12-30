@@ -66,3 +66,23 @@ test('full search follows continuations, deduplicates and rejects loops',async()
  second.rows=result.rows
  await assert.rejects(run(api,'search',options),/Repeated/)
 })
+
+test('large previews use bounded hosted checks and retain global duplicate indices',async()=>{
+ const rows=Array.from({length:5001},(_,i)=>({id:String(i),hu:'Game '+i,en:''}))
+ rows.at(-1).hu='GAME 0'
+ const calls=[]
+ const api={post:async(route,input)=>{
+   if(route==='/search')return {pages:[{rows,stats:{page:1},held:[],next:null}],next:null}
+   assert.equal(route,'/preview')
+   calls.push(input.rows.length)
+   const duplicates=calls.length===1?[{i:1,match:'Incoming row 1'}]:[]
+   return {fresh:input.rows.map((_,i)=>i).filter(i=>!duplicates.length||i!==1),duplicates}
+ }}
+ const config={source:'tarsasjatekok',q:'kooperativ',allPages:true,entity:'board_game'}
+ const preview=await run(api,'review',config)
+ assert.deepEqual(calls,[5000,1])
+ assert.equal(preview.duplicates[0].i,5000)
+ assert.equal(preview.fresh.length,5000)
+ assert.equal(preview.reviewCode,undefined)
+ await assert.rejects(run(api,'confirm',config),/preview only/)
+})

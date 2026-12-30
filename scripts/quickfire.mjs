@@ -46,6 +46,46 @@ async function resolveTitles(post,q,fields){
  return rows
 }
 
+// Keep equal source titles in one preview so the hosted duplicate check sees
+// all editions. Different source slugs have distinct keys and URLs.
+async function largeGamePreview(post,config,result,origin){
+ const {rows,held,stats}=result
+ const groups=new Map()
+ for(const [i,row] of rows.entries()){
+   const key=row.hu.trim().normalize('NFC').replace(/\s+/g,' ').toLowerCase()
+   if(!groups.has(key))groups.set(key,[])
+   groups.get(key).push(i)
+ }
+ const batches=[]
+ let indices=[],size=0
+ for(const group of groups.values()){
+   const bytes=Buffer.byteLength(JSON.stringify(group.map(i=>rows[i])))
+   if(bytes>2500000||group.length>5000)throw Error('Too many editions of one game for a single preview.')
+   if(size+bytes>2500000||indices.length+group.length>5000){
+     batches.push(indices)
+     indices=[]
+     size=0
+   }
+   indices.push(...group)
+   size+=bytes
+ }
+ if(indices.length)batches.push(indices)
+ const fresh=[],duplicates=[],crossTopic=[]
+ for(const ids of batches){
+   const part=await post('/preview',{source:config.source,entity:config.entity,rows:ids.map(i=>rows[i])})
+   if(part.fresh.length+part.duplicates.length!==ids.length)throw Error('Incomplete game preview.')
+   fresh.push(...part.fresh.map(i=>ids[i]))
+   for(const dup of part.duplicates){
+     const match=dup.match.replace(/^Incoming row (\d+)/,(_,n)=>'Incoming row '+(ids[Number(n)-1]+1))
+     duplicates.push({...dup,i:ids[dup.i],match})
+   }
+   for(const entry of part.crossTopic??[])crossTopic.push({...entry,i:ids[entry.i]})
+ }
+ fresh.sort((a,b)=>a-b)
+ return {origin,stats:{...stats,previewBatches:batches.length},rows,held,next:null,fresh,duplicates,crossTopic,
+   missingTranslations:fresh.filter(i=>!rows[i].hu||!rows[i].en),previewOnly:true}
+}
+
 export async function collectGames(post,config){
  const {source,q}=config
  if(!config.allPages)return post('/search',{source,q,page:config.page??1})
@@ -152,6 +192,11 @@ export async function run(api,action,config,approval){
  if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups, a table and name column or a Wikidata articleColumn first.')
  const source=config.source==='tarsasjatekok'?config.source:'wikipedia'
  const rows=result.stats?result.rows:result.rows.map(row=>({...row,fields:{...row.fields,wikidata_id:row.id.startsWith('Q')?row.id:null}}))
+ if(source==='tarsasjatekok'&&config.allPages&&(rows.length>5000||Buffer.byteLength(JSON.stringify(rows))>2500000)){
+   if(action!=='review'||config.ids||config.manual||config.edits||config.mappings)
+     throw Error('Large game catalogs support preview only. Review smaller selections by page.')
+   return largeGamePreview(post,config,result,origin)
+ }
  const manual=(config.manual||[]).map(({name,type='text',value})=>{
   const field='Manual · '+name
   for(const row of rows){
