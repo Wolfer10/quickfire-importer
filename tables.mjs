@@ -3,9 +3,9 @@ import schema from './schema.mjs'
 import {readFile} from 'node:fs/promises'
 
 const lookup=name=>/^qf_ref_[a-z][a-z0-9_]{0,39}$/.test(name)
-const allowed=name=>Object.hasOwn(schema,name)||lookup(name)
+export const allowed=name=>Object.hasOwn(schema,name)||lookup(name)
 
-function liveTables(catalog){
+export function liveTables(catalog){
  const tables=Object.fromEntries(Object.entries(schema).map(([name,columns])=>[name,{columns}]))
  for(const [name,fields] of Object.entries(catalog?.tables||{})){
   if(!allowed(name))continue
@@ -30,28 +30,32 @@ function liveTables(catalog){
  return tables
 }
 
-async function rowsFor(table,columns,key,request){
+export async function rowsFor(table,columns,key,request,visit,ids){
+ let offset=0
  const rows=[]
  let expected
  const headers={apikey:key,Prefer:'count=exact'}
  if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
  for(;;){
    const url=new URL('https://yspgqxdtgcrtfyzgbxxq.supabase.co/rest/v1/'+table)
-   url.search=new URLSearchParams({select:columns.join(','),order:columns.slice(0,3).join(','),limit:500,offset:rows.length})
+   url.search=new URLSearchParams({select:columns.join(','),order:columns.slice(0,3).join(','),limit:500,offset})
+   if(ids)url.searchParams.set('id','in.('+ids.join(',')+')')
    const response=await request(url,{headers,signal:AbortSignal.timeout(15000),redirect:'error'})
    if(!response.ok)throw Error('Cannot read this table ('+response.status+').')
    const batch=await response.json()
-   for(const record of batch)rows.push(columns.map(k=>record[k]))
+   offset+=batch.length
+   if(visit)await visit(batch)
+   else for(const record of batch)rows.push(columns.map(k=>record[k]))
    const count=Number(response.headers.get('content-range')?.split('/')[1])
    if(Number.isFinite(count)){
     expected??=count
-    if(count!==expected||rows.length>expected||(!batch.length&&rows.length<expected))
+    if(count!==expected||offset>expected||(!batch.length&&offset<expected))
      throw Error('Row count changed or the response was incomplete. Refresh to reload.')
-    if(rows.length===expected)break
+    if(offset===expected)break
    }
    if(!batch.length)break
  }
- if(expected!=null&&rows.length!==expected)throw Error('Incomplete table response. Refresh to reload.')
+ if(expected!=null&&offset!==expected)throw Error('Incomplete table response. Refresh to reload.')
  return rows
 }
 

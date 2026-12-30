@@ -1,3 +1,4 @@
+import {searchTable} from './table-search.mjs'
 import {browseQuestions} from './questions.mjs'
 import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
@@ -41,7 +42,7 @@ export default async function handler(req,res){
      (input.mappings===undefined||(Array.isArray(input.mappings)&&!input.mappings.length))
    const aliasConfirm=route==='/bulk-edit/confirm'&&Array.isArray(input?.edits)&&input.edits.length>0&&
      input.edits.every(edit=>edit&&Array.isArray(edit.addAliases)&&!Object.hasOwn(edit,'hu')&&!Object.hasOwn(edit,'en'))
-   if(!trackedImport&&!dictionaryImport&&!aliasConfirm&&!['/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
+   if(!trackedImport&&!dictionaryImport&&!aliasConfirm&&!['/table-search','/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
      return fail(403,'Agent access is limited to search, review, tracked base or reviewed column imports, reviewed Wiktionary imports and alias additions.')
    administrator='agent:quickfire'
  }else{
@@ -61,6 +62,7 @@ export default async function handler(req,res){
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
    if(input.source==='wiktionary'&&['/search','/preview','/confirm'].includes(route))
      return res.json(await dictionaryRequest(route,input,administrator))
+   if(route==='/table-search')return res.json(await searchTable(input))
    if(route==='/questions'||route==='/answers')return res.json(await browseQuestions(route,input))
    if(route==='/database'||route==='/tables'){
      if(!process.env.SUPABASE_SECRET_KEY)return fail(503,'Configure SUPABASE_SECRET_KEY in GitHub Actions.')

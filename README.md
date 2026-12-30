@@ -256,3 +256,13 @@ For the CLI, use `node scripts/quickfire.mjs search scripts/dictionary-example.j
 - Letter estimates and vowel-based syllable estimates stay in the batch snapshot. Source-provided syllable counts can populate the word row. Missing or conflicting analyses need review, including affixes, registers, difficulty and safety labels. Word verification, sense review, group membership and topic activation are separate editorial tasks. Review register and exact versus near relationships before enabling a group.
 - Check `dictionary_import_batch` and `dictionary_word.import_batch_id` for receipts. Dictionary batches use a separate audit log and are outside the ordinary import history reversal workflow. Never retry a timed-out confirmation without a fresh preview.
 - Wiktionary contributors supply the source material under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The importer adapts wiki markup into glosses and metadata. Preserve revision links and attribution when republishing.
+
+### Read-only table search
+
+Use the Quickfire agent key with the hosted POST endpoint.
+
+```json
+{"route":"/table-search","input":{"table":"city","filters":{"county":["Győr-Moson-Sopron","Vas","Zala"]},"pageSize":50}}
+```
+
+All allowed quiz tables and catalogued lookup tables support this route. The agent key can read their rows across pages. The admin dashboard route stays restricted. Use `/catalog` for current detail fields. Each match has a `row` and, for linked item IDs, an optional `item` with names and aliases. Literal `search` checks row values and linked names. Text ignores accents and case. Filters compare exact values, matching any of up to 50 choices per column and all supplied columns (up to 16). Page numbers start at 1, with 50 rows by default and 100 maximum. The service scans live batches for exact totals, so large tables may take longer.

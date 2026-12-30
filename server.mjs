@@ -1,5 +1,6 @@
 import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
+import {searchTable} from './table-search.mjs'
 import {browseQuestions} from './questions.mjs'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
 import {wikipedia} from './wikipedia.mjs'
@@ -68,7 +69,7 @@ export const server=createServer(async(req,res)=>{
   try{
     if(req.headers.host!==host) throw Error('Invalid host')
     const asset=req.url.split('?')[0]
-    if(req.method==='GET' && ['/','/index.html','/import.html','/app.css','/shell.js','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/table-rows.mjs','/table-picker.js','/dictionary.js','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/pager.js'].includes(asset)){
+    if(req.method==='GET' && ['/','/index.html','/import.html','/app.css','/shell.js','/ui.js','/mapping.mjs','/query.mjs','/builder.mjs','/sources.mjs','/table-rows.mjs','/table-picker.js','/dictionary.js','/history.html','/history.js','/database.html','/database.js','/tables.html','/tables.js','/table-match.mjs','/pager.js'].includes(asset)){
       const html=asset==='/'||asset.endsWith('.html')
       res.setHeader('Content-Type',html?'text/html; charset=utf-8':asset.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8')
       return res.end(await readFile(new URL(asset==='/'||asset==='/index.html'?'tables.html':asset.slice(1),import.meta.url)))
@@ -84,6 +85,7 @@ export const server=createServer(async(req,res)=>{
       return res.end(JSON.stringify(await dictionaryRequest(req.url,input,'local')))
     if(['/history','/unlogged','/review-reversal','/revert'].includes(req.url))
       return res.end(JSON.stringify(await historyRequest(req.url,input,'local')))
+    if(req.url==='/table-search')return res.end(JSON.stringify(await searchTable(input)))
     if(req.url==='/tables')return res.end(JSON.stringify(await tableCache.read(input,'local')))
     if(['/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm'].includes(req.url))
       return res.end(JSON.stringify(await bulkEdit(req.url,input,'local')))

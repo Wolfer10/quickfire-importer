@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s)
-const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+import {fold as norm,textMatcher} from './table-match.mjs'
 const collator=new Intl.Collator('hu',{numeric:true,sensitivity:'base'})
 const provider={wikipedia:'Wikipedia',movies:'TMDB',countries:'REST Countries'}
 const search=$('#search'),scope=$('#scope'),chooser=$('#chooser'),grid=$('main')
@@ -239,9 +239,9 @@ function configureColumns(data){
 }
 function render(){
  const shown=visible()
- const term=norm(search.value.trim())
+
  const targets=scope.value?shown.filter(c=>c.name===scope.value):shown
- const found=records.filter(row=>!term||targets.some(c=>row[c.i].search.includes(term)))
+ const found=records.filter(textMatcher(search.value,targets,(row,c)=>row[c.i].search))
  if(sort){
   const {column:{i},dir}=sort
   found.sort((a,b)=>{
