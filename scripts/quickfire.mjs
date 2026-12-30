@@ -91,13 +91,20 @@ export async function collectGames(post,config){
  if(!config.allPages)return post('/search',{source,q,page:config.page??1})
  if(config.page!==undefined&&config.page!==1)throw Error('Full review starts on page 1.')
  const rows=[],held=[],seen=new Set(),signatures=new Set()
- let page=1,repeated=0
+ let page=1,repeated=0,sourceTotal
  do{
    const batch=await post('/search',{source,q,page,allPages:true})
    if(!batch.pages?.length)throw Error('Missing game pages at '+page)
    for(const part of batch.pages){
      if(page===null||part.stats?.page!==page||!(part.next===null||part.next===page+1))
        throw Error('Unexpected game pagination at '+page)
+     if(part.stats.terminal){
+       if(part.next!==null||part.rows.length||part.held.length)throw Error('Invalid terminal page')
+       sourceTotal=part.stats.sourceTotal
+       page=null
+       continue
+     }
+     repeated+=part.stats.repeated??0
      const signature=JSON.stringify([...part.rows.map(r=>r.id),...part.held.map(h=>h.path)].sort())
      if(signatures.has(signature))throw Error('Repeated game page '+page)
      signatures.add(signature)
@@ -111,7 +118,7 @@ export async function collectGames(post,config){
    }
    if(batch.next!==page)throw Error('Incomplete game batch')
  }while(page!==null)
- return {rows,held,next:null,stats:{pages:signatures.size,candidates:rows.length,held:held.length,repeated}}
+ return {rows,held,next:null,stats:{...(sourceTotal===undefined?{}:{sourceTotal}),pages:signatures.size,candidates:rows.length,held:held.length,repeated}}
 }
 
 async function articles(post,config){

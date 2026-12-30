@@ -57,7 +57,7 @@ test('full search follows continuations, deduplicates and rejects loops',async()
  const second={...result,stats:{page:2},rows:[...result.rows,{id:'second'}],held:[],next:null}
  const api={post:async(_,input)=>input.page===1?{pages:[result],next:2}:{pages:[second],next:null}}
  const all=await run(api,'search',options)
- assert.deepEqual(all.stats,{pages:2,candidates:2,held:1,repeated:1})
+ assert.deepEqual(all.stats,{pages:2,candidates:2,held:1,repeated:2})
  assert.equal(all.rows[1].sourcePage,2)
  second.next=2
  await assert.rejects(run(api,'search',options),/pagination/)
@@ -85,4 +85,12 @@ test('large previews use bounded hosted checks and retain global duplicate indic
  assert.equal(preview.fresh.length,5000)
  assert.equal(preview.reviewCode,undefined)
  await assert.rejects(run(api,'confirm',config),/preview only/)
+})
+
+test('only explicit empty results beyond the last linked page end a scan',()=>{
+ const empty=page=>'searchResult: '+JSON.stringify({data:[],filtered_total:'13',limit:12,page}).replaceAll('"','&quot;')+', usePager: true</boardgame-search>'
+ assert.equal(parseGames(empty(3),3).stats.sourceTotal,13)
+ assert.throws(()=>parseGames(empty(2),2),/No game cards/)
+ assert.throws(()=>parseGames(empty(3),4),/No game cards/)
+ assert.throws(()=>parseGames('</boardgame-search>',3),/No game cards/)
 })
