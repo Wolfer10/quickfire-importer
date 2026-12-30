@@ -46,9 +46,37 @@ async function resolveTitles(post,q,fields){
  return rows
 }
 
+export async function collectGames(post,config){
+ const {source,q}=config
+ if(!config.allPages)return post('/search',{source,q,page:config.page??1})
+ if(config.page!==undefined&&config.page!==1)throw Error('Full review starts on page 1.')
+ const rows=[],held=[],seen=new Set(),signatures=new Set()
+ let page=1,repeated=0
+ do{
+   const batch=await post('/search',{source,q,page,allPages:true})
+   if(!batch.pages?.length)throw Error('Missing game pages at '+page)
+   for(const part of batch.pages){
+     if(page===null||part.stats?.page!==page||!(part.next===null||part.next===page+1))
+       throw Error('Unexpected game pagination at '+page)
+     const signature=JSON.stringify([...part.rows.map(r=>r.id),...part.held.map(h=>h.path)].sort())
+     if(signatures.has(signature))throw Error('Repeated game page '+page)
+     signatures.add(signature)
+     for(const row of part.rows){
+       if(seen.has(row.id)){repeated++;continue}
+       seen.add(row.id)
+       rows.push({...row,sourcePage:page})
+     }
+     for(const entry of part.held)held.push({...entry,sourcePage:page})
+     page=part.next
+   }
+   if(batch.next!==page)throw Error('Incomplete game batch')
+ }while(page!==null)
+ return {rows,held,next:null,stats:{pages:signatures.size,candidates:rows.length,held:held.length,repeated}}
+}
+
 async function articles(post,config){
  const {source='wikipedia',q,term,language,mode='subject',groups,articleColumn}=config
- if(source==='tarsasjatekok')return post('/search',{source,q,page:config.page??1})
+ if(source==='tarsasjatekok')return collectGames(post,config)
  if(source==='wikidata'){
   const result=await post('/search',{source,q})
   if(!articleColumn)return result

@@ -44,3 +44,25 @@ test('board games retain their provider and require valid source links',async()=
  assert.equal(report.next,2)
  assert.equal(report.reviewCode.length,64)
 })
+
+test('hosted page batches stop at the last link and keep single-page mode',async()=>{
+ const fetchPage=async url=>new Response(url.endsWith('/2')?card('second')+'</boardgame-search>':html)
+ const batch=await games({q:'kooperativ',allPages:true},fetchPage)
+ assert.deepEqual(batch.pages.map(p=>p.stats.page),[1,2])
+ assert.equal(batch.next,null)
+ assert.equal((await games({q:'kooperativ'},fetchPage)).next,2)
+})
+test('full search follows continuations, deduplicates and rejects loops',async()=>{
+ const options={source:'tarsasjatekok',q:'kooperativ',allPages:true}
+ const second={...result,stats:{page:2},rows:[...result.rows,{id:'second'}],held:[],next:null}
+ const api={post:async(_,input)=>input.page===1?{pages:[result],next:2}:{pages:[second],next:null}}
+ const all=await run(api,'search',options)
+ assert.deepEqual(all.stats,{pages:2,candidates:2,held:1,repeated:1})
+ assert.equal(all.rows[1].sourcePage,2)
+ second.next=2
+ await assert.rejects(run(api,'search',options),/pagination/)
+ second.next=null
+ second.held=result.held
+ second.rows=result.rows
+ await assert.rejects(run(api,'search',options),/Repeated/)
+})

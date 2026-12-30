@@ -33,10 +33,23 @@ export function parseGames(html,page){
  return {rows,held,next,stats:{page,candidates:rows.length,held:held.length}}
 }
 
-export async function games({q,page=1},request=fetch){
+async function gamePage({q,page=1},request=fetch){
  if(q!=='kooperativ'||!Number.isInteger(page)||page<1||page>10000)
    throw new ImportError('Use kooperativ and a positive page number up to 10000.')
  const res=await request(origin+category+(page===1?'':'/'+page),{redirect:'error',signal:AbortSignal.timeout(15000)})
  if(!res.ok)throw new ImportError('Board game source returned '+res.status)
  return parseGames(await res.text(),page)
+}
+
+// Follow source links in bounded batches so a long list fits Vercel's request deadline.
+export async function games(input,request=fetch){
+ if(input.allPages!==true)return gamePage(input,request)
+ const pages=[],started=Date.now()
+ let page=input.page??1
+ do{
+   const result=await gamePage({...input,page},request)
+   pages.push(result)
+   page=result.next
+ }while(page!==null&&pages.length<20&&Date.now()-started<22000)
+ return {pages,next:page}
 }
