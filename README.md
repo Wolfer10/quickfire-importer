@@ -276,3 +276,7 @@ Use the hosted CLI search and review stages with this configuration after deploy
 ```
 
 Follow numeric `next` pages until null. Review `held` separately. Source slugs and URLs identify listings, not necessarily distinct games. Merge alternate editions during review and check the rules for a shared outcome in standard play. The default mappings save only source_slug and play_styles. Leave shared_outcome, release_year and original_title unknown without evidence. The provider returns listing titles only. Check Hungarian localization and missing translations before selecting explicit fresh IDs. Search and review do not confirm imports.
+
+### Publish reviewed cooperative questions
+
+Send the agent-authenticated hosted route `/review-question` with `topicKey` (hu_ prefix), `title`, `titleEn`, `prompt`, `type` (board_game) and `keys` (1–100 distinct TJ- stable keys). Inspect the selected items. To create a new topic, send the same input with its `reviewCode` to `/publish-question`. This verifies only the selected shared-outcome items, links a new category and checks the active answer pool in one transaction. Existing topics cannot be overwritten. On an uncertain result check /questions and /answers first. The game also requires a Hungarian topic allowlist entry.

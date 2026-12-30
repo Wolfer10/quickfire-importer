@@ -1,0 +1,16 @@
+import {schemaRPC,ImportError} from './imports.mjs'
+
+export async function publishQuestion(input,confirm,rpc=schemaRPC){
+ const {topicKey,title,titleEn,prompt,type,keys,reviewCode}=input??{}
+ const fields=['topicKey','title','titleEn','prompt','type','keys']
+ if(confirm)fields.push('reviewCode')
+ if(!input||Object.keys(input).some(k=>!fields.includes(k))||
+    typeof topicKey!=='string'||!/^hu_[a-z0-9_]{2,56}$/.test(topicKey)||type!=='board_game'||
+    ![title,titleEn,prompt].every((v,i)=>typeof v==='string'&&v.trim()&&v.length<=(i===2?300:100))||
+    !Array.isArray(keys)||!keys.length||keys.length>100||new Set(keys).size!==keys.length||
+    !keys.every(k=>typeof k==='string'&&/^TJ-[a-z0-9-]{1,180}$/.test(k))||
+    confirm&&(typeof reviewCode!=='string'||!/^([a-f0-9]{64})$/.test(reviewCode)))
+   throw new ImportError('Check question fields, distinct board game keys and approval.')
+ return rpc('qf_publish_question',{p_key:topicKey,p_title:title.trim(),p_title_en:titleEn.trim(),
+   p_prompt:prompt.trim(),p_type:type,p_keys:keys,p_review:confirm?reviewCode:null})
+}
