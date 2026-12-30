@@ -1,0 +1,42 @@
+import {ImportError} from './imports.mjs'
+
+const origin='https://tarsasjatekok.com'
+const category='/tarsasjatek/mechanizmus/kooperativ'
+const entities={amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '}
+function decode(text){
+ return text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi,(all,key)=>{
+   if(!key.startsWith('#'))return Object.hasOwn(entities,key)?entities[key]:all
+   return String.fromCodePoint(Number(key.slice(1).replace(/^x/i,'0x')))
+ }).trim()
+}
+
+export function parseGames(html,page){
+ const list=html.split('</boardgame-search>')[0]
+ const rows=[],held=[],seen=new Set()
+ const cards=list.matchAll(/<h3\b[^>]*itemprop="name"[^>]*>\s*<a href="([^"]+)"[^>]*>([^<]+)<\/a>/gi)
+ for(const [,path,label] of cards){
+   const title=decode(label)
+   const id=path.slice('/tarsasjatek/'.length)
+   if(!path.startsWith('/tarsasjatek/')||!/^[a-z0-9][a-z0-9-]{0,179}$/.test(id)||!title.toLowerCase().endsWith(' társasjáték')){
+     held.push({path,title,reason:'Check edition, expansion or unrecognized title'})
+     continue
+   }
+   if(seen.has(id))continue
+   seen.add(id)
+   rows.push({id,url:origin+path,hu:title.slice(0,-' társasjáték'.length),en:'',
+     fields:{source_slug:id,play_styles:['Kooperatív']}})
+ }
+ if(!html.includes('</boardgame-search>')||!rows.length&&!held.length)
+   throw new ImportError('No game cards found. Check the page and source layout.')
+ const next=list.includes('href="'+category+'/'+(page+1)+'"')?page+1:null
+ if(!next&&list.includes('Következő oldal'))throw new ImportError('Unrecognized pagination.')
+ return {rows,held,next,stats:{page,candidates:rows.length,held:held.length}}
+}
+
+export async function games({q,page=1},request=fetch){
+ if(q!=='kooperativ'||!Number.isInteger(page)||page<1||page>10000)
+   throw new ImportError('Use kooperativ and a positive page number up to 10000.')
+ const res=await request(origin+category+(page===1?'':'/'+page),{redirect:'error',signal:AbortSignal.timeout(15000)})
+ if(!res.ok)throw new ImportError('Board game source returned '+res.status)
+ return parseGames(await res.text(),page)
+}

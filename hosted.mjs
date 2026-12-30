@@ -1,3 +1,4 @@
+import {games} from './board-games.mjs'
 import {searchTable} from './table-search.mjs'
 import {browseQuestions} from './questions.mjs'
 import {dictionaryRequest} from './wiktionary.mjs'
@@ -32,7 +33,7 @@ export default async function handler(req,res){
    const digest=value=>createHash('sha256').update(value).digest()
    if(!key||key.length<32||!timingSafeEqual(digest(key),digest(auth.slice(10))))
      return fail(401,'Invalid agent credentials.')
-   const trackedImport=route==='/confirm'&&['wikipedia','movies','countries'].includes(input?.source)&&
+   const trackedImport=route==='/confirm'&&['wikipedia','movies','countries','tarsasjatekok'].includes(input?.source)&&
      !input.allowLegacy&&(input.mappings===undefined||Array.isArray(input.mappings)&&(
        !input.mappings.length||input.mappings.length<=64&&input.mappings.every(m=>m?.mode==='column')&&
        typeof input.approval==='string'&&/^[a-f0-9]{64}$/.test(input.approval)))
@@ -75,6 +76,7 @@ export default async function handler(req,res){
    if(route==='/catalog')return res.json(await catalogResponse())
    if(['/preview','/plan','/confirm'].includes(route))return res.json(await reviewImport(input,route==='/plan'?'plan':route==='/confirm',process.env,fetch,administrator))
    if(route!=='/search')return fail(404,'Preview only')
+   if(input.source==='tarsasjatekok')return res.json(await games(input))
    if(input.source==='wikipedia')return res.json(await wikipedia(input))
    if(input.source==='wikidata')return res.json(input.category?await actors(input.category):await runQuery(input.q))
    if(typeof input.q!=='string'||!input.q.trim()||input.q.length>160)return fail(400,'Enter a search term.')

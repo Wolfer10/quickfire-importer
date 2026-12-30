@@ -48,6 +48,7 @@ async function resolveTitles(post,q,fields){
 
 async function articles(post,config){
  const {source='wikipedia',q,term,language,mode='subject',groups,articleColumn}=config
+ if(source==='tarsasjatekok')return post('/search',{source,q,page:config.page??1})
  if(source==='wikidata'){
   const result=await post('/search',{source,q})
   if(!articleColumn)return result
@@ -121,7 +122,7 @@ export async function run(api,action,config,approval){
  const result=await articles(post,config)
  if(action==='search')return result
  if(!result.rows?.length||result.columns)throw Error('Choose Wikipedia articles, list groups, a table and name column or a Wikidata articleColumn first.')
- const source='wikipedia'
+ const source=config.source==='tarsasjatekok'?config.source:'wikipedia'
  const rows=result.stats?result.rows:result.rows.map(row=>({...row,fields:{...row.fields,wikidata_id:row.id.startsWith('Q')?row.id:null}}))
  const manual=(config.manual||[]).map(({name,type='text',value})=>{
   const field='Manual · '+name
@@ -136,7 +137,7 @@ export async function run(api,action,config,approval){
  if(check.rows)for(const [i,row] of check.rows.entries())rows[i]=row
  const {types,revision,duplicates,crossTopic=[],fresh}=check
  const missingTranslations=fresh.filter(i=>!rows[i].hu||!rows[i].en)
- const report={origin,editsApplied:check.changes,stats:result.stats,rows,duplicates,crossTopic,fresh,missingTranslations,types}
+ const report={origin,held:result.held,next:result.next,editsApplied:check.changes,stats:result.stats,rows,duplicates,crossTopic,fresh,missingTranslations,types}
  if(!fresh.length||!config.entity){
   if(action==='confirm')throw Error('No new rows or missing entity.')
   return report
@@ -157,7 +158,8 @@ export async function run(api,action,config,approval){
   const values=selected.map(i=>rows[i].fields[field]).filter(v=>v!=null&&v!=='')
   if(values.length&&catalog)suggestions.push({field,...suggestUnique(field,values,config.entity,source,catalog,used,!!result.stats)})
  }
- const mappings=config.mappings===undefined?suggestions.filter(m=>m.mode!=='ignore'):structuredClone(config.mappings)
+ const boardDefaults=[{field:'source_slug',name:'source_slug',mode:'column',type:'text'},{field:'play_styles',name:'play_styles',mode:'column',type:'text[]'}]
+ const mappings=source==='tarsasjatekok'&&config.mappings===undefined?boardDefaults:config.mappings===undefined?suggestions.filter(m=>m.mode!=='ignore'):structuredClone(config.mappings)
  if(!Array.isArray(mappings)||mappings.some(m=>!fields.includes(m.field))||mappings.length&&!catalog)
   throw Error('Check mappings against the selected fields and installed catalog.')
  mappings.push(...manual)

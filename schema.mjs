@@ -71,6 +71,7 @@ export default {
   "established_year",
   "award_type"
  ],
+ "board_game": ["item_id","source_slug","original_title","release_year","play_styles","shared_outcome"],
  "book": [
   "item_id",
   "publication_year",

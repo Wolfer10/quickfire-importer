@@ -1,5 +1,6 @@
 import {dictionaryRequest} from './wiktionary.mjs'
 import {bulkEdit} from './bulk-edit.mjs'
+import {games} from './board-games.mjs'
 import {searchTable} from './table-search.mjs'
 import {browseQuestions} from './questions.mjs'
 import {reviewImport,ImportError,historyRequest,catalogResponse} from './imports.mjs'
@@ -92,6 +93,7 @@ export const server=createServer(async(req,res)=>{
     if(req.url==='/questions'||req.url==='/answers')return res.end(JSON.stringify(await browseQuestions(req.url,input)))
     if(req.url==='/catalog')return res.end(JSON.stringify(await catalogResponse()))
     if(['/preview','/plan','/confirm'].includes(req.url))return res.end(JSON.stringify(await reviewImport(input,req.url==='/plan'?'plan':req.url==='/confirm')))
+    if(req.url==='/search'&&input.source==='tarsasjatekok')return res.end(JSON.stringify(await games(input)))
     if(input.source==='wikipedia'){
       if(req.url!=='/search')throw Error('Use the preview and confirmation flow.')
       return res.end(JSON.stringify(await wikipedia(input)))

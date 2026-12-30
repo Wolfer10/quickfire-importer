@@ -1,5 +1,5 @@
 export function sourceKey(source,id){
- return {wikipedia:'WP-',movies:'TMDB-',countries:'RC-'}[source]+id
+ return {wikipedia:'WP-',movies:'TMDB-',countries:'RC-',tarsasjatekok:'TJ-'}[source]+id
 }
 
 export const fieldTypes=['text','integer','bigint','numeric','date','boolean','double precision','smallint','real','character varying','text[]']

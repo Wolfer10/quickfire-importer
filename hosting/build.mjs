@@ -17,7 +17,7 @@ for(const file of ['import.html','app.css','shell.js','history.html','history.js
 await copyFile('_site/tables.html','_site/index.html')
 await copyFile('hosting/connect.js','_site/connect.js')
 await mkdir('_backend/api',{recursive:true})
-for(const file of ['wiktionary.mjs','bulk-edit.mjs','movies.mjs','hosted.mjs','actors.mjs','wikipedia.mjs','imports.mjs','mapping.mjs','sources.mjs','table-rows.mjs','quiz-paths.mjs','wikidata.mjs','tables.mjs','table-match.mjs','table-search.mjs','table-cache.mjs','questions.mjs','dashboard.mjs','schema.mjs','countries.mjs'])await copyFile(file,'_backend/'+file)
+for(const file of ['wiktionary.mjs','bulk-edit.mjs','movies.mjs','board-games.mjs','hosted.mjs','actors.mjs','wikipedia.mjs','imports.mjs','mapping.mjs','sources.mjs','table-rows.mjs','quiz-paths.mjs','wikidata.mjs','tables.mjs','table-match.mjs','table-search.mjs','table-cache.mjs','questions.mjs','dashboard.mjs','schema.mjs','countries.mjs'])await copyFile(file,'_backend/'+file)
 await writeFile('_backend/package.json',JSON.stringify({private:true,type:'module'}))
 await writeFile('_backend/api/index.js',"export {default} from '../hosted.mjs'\n")
 await writeFile('_backend/vercel.json',JSON.stringify({framework:null,buildCommand:'',functions:{'api/index.js':{maxDuration:60}},outputDirectory:'public'}))

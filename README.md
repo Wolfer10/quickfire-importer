@@ -266,3 +266,13 @@ Use the Quickfire agent key with the hosted POST endpoint.
 ```
 
 All allowed quiz tables and catalogued lookup tables support this route. The agent key can read their rows across pages. The admin dashboard route stays restricted. Use `/catalog` for current detail fields. Each match has a `row` and, for linked item IDs, an optional `item` with names and aliases. Literal `search` checks row values and linked names. Text ignores accents and case. Filters compare exact values, matching any of up to 50 choices per column and all supplied columns (up to 16). Page numbers start at 1, with 50 rows by default and 100 maximum. The service scans live batches for exact totals, so large tables may take longer.
+
+### Cooperative board-game discovery
+
+Use the hosted CLI search and review stages with this configuration after deploying the provider.
+
+```json
+{"source":"tarsasjatekok","q":"kooperativ","page":1,"entity":"board_game"}
+```
+
+Follow numeric `next` pages until null. Review `held` separately. Source slugs and URLs identify listings, not necessarily distinct games. Merge alternate editions during review and check the rules for a shared outcome in standard play. The default mappings save only source_slug and play_styles. Leave shared_outcome, release_year and original_title unknown without evidence. The provider returns listing titles only. Check Hungarian localization and missing translations before selecting explicit fresh IDs. Search and review do not confirm imports.

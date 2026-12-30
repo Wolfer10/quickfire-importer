@@ -8,7 +8,10 @@ function candidate(source,row){
  const id=String(row.id)
  let source_url
  let source_note=source+' · '+id
- if(source==='movies'&&/^\d+$/.test(id)){
+ if(source==='tarsasjatekok'&&/^[a-z0-9][a-z0-9-]{0,179}$/.test(id)){
+  source_url='https://tarsasjatekok.com/tarsasjatek/'+id
+  if(row.url!==source_url||row.fields?.source_slug!==id)throw new ImportError('Invalid board game source identity.')
+ }else if(source==='movies'&&/^\d+$/.test(id)){
   source_url='https://www.themoviedb.org/movie/'+id
  }else if(source==='countries'&&/^[A-Z]{2}$/.test(id)){
   source_url='https://api.restcountries.com/countries/v5/codes.alpha_2/'+id
@@ -67,6 +70,12 @@ export async function reviewImport(input,commit,env=process.env,request=fetch,ad
  const type=types.find(t=>input.type!=null?String(t.id)===input.type:t.type_key===input.entity)
  if((input.type!=null||input.entity!=null)&&(!type||(input.entity!=null&&type.type_key!==input.entity)))
   throw new ImportError('Select a valid entity type.')
+ if(input.source==='tarsasjatekok'){
+  if(type&&type.type_key!=='board_game')throw new ImportError('Select the board_game entity.')
+  if(commit&&(!Array.isArray(input.mappings)||!input.mappings.some(m=>m.field==='source_slug'&&m.name==='source_slug'&&m.mode==='column')||
+     !input.mappings.some(m=>m.field==='play_styles'&&m.name==='play_styles'&&m.mode==='column')))
+    throw new ImportError('Map board game source_slug and play_styles before import.')
+ }
  const topics=new Map(types.map(t=>[String(t.id),t.type_key]))
  const index=new Map(),otherNames=new Map()
  let last=0
