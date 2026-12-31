@@ -14,3 +14,14 @@ export async function publishQuestion(input,confirm,rpc=schemaRPC){
  return rpc('qf_publish_question',{p_key:topicKey,p_title:title.trim(),p_title_en:titleEn.trim(),
    p_prompt:prompt.trim(),p_type:type,p_keys:keys,p_review:confirm?reviewCode:null})
 }
+
+export async function approveAnswers(input,confirm,rpc=schemaRPC){
+ const {topicKey,keys,reviewCode}=input??{}
+ const fields=confirm?['topicKey','keys','reviewCode']:['topicKey','keys']
+ if(topicKey!=='hu_cooperative_board_games'||Object.keys(input).some(k=>!fields.includes(k))||
+   !Array.isArray(keys)||!keys.length||keys.length>10000||new Set(keys).size!==keys.length||
+   !keys.every(k=>typeof k==='string'&&/^TJ-[a-z0-9-]{1,180}$/.test(k))||
+   confirm&&(typeof reviewCode!=='string'||!/^[a-f0-9]{64}$/.test(reviewCode)))
+   throw new ImportError('Check topic, pending board game keys and approval.')
+ return rpc('qf_approve_board_answers',{p_topic:topicKey,p_keys:keys,p_review:confirm?reviewCode:null})
+}

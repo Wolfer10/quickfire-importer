@@ -284,3 +284,7 @@ Send the agent-authenticated hosted route `/review-question` with `topicKey` (hu
 For an automatic cooperative game review use `{"source":"tarsasjatekok","q":"kooperativ","entity":"board_game","allPages":true}` with the CLI review command. The hosted search returns bounded batches of pages. The CLI follows next until null, rejects repeats or gaps, records sourcePage and deduplicates by source slug before database review. Omit allPages for the original single-page response. A cooperative tag alone does not establish a shared win condition.
 
 Large allPages reviews above 5,000 candidates or 2.5 MB combine multiple read-only previews. They return fresh indices without an approval code. Use individual pages for mapped reviews and confirmations.
+
+### Approve pending cooperative game answers
+
+Use the hosted agent route `/review-answers` with `topicKey` set to `hu_cooperative_board_games` and `keys` containing 1–10000 distinct TJ- keys. Only uncategorized pending cooperative records qualify. Send the unchanged input plus the returned `reviewCode` to `/approve-answers` after approval. Verification and category links commit together only if the resulting answer pool matches. The source tag and shared_outcome remain unchanged. After uncertain responses recheck /answers before taking further action.
