@@ -48,3 +48,16 @@ test('topic selection restricts types and Olympic keys',async()=>{
   else await assert.rejects(publishQuestion(input,false,rpc))
  }
 })
+
+test('API topics bind one catalog type and exact saved keys to review',async()=>{
+ const input={...draft,topicKey:'hu_api_singers',type:'singer',keys:['artist:Ági','WP-Q42']}
+ const rpc=(name,args)=>{assert.equal(name,'qf_publish_api_topic');return args}
+ assert.equal((await publishQuestion(input,false,rpc)).p_review,null)
+ const reviewCode='b'.repeat(64)
+ const result=await publishQuestion({...input,reviewCode},true,rpc)
+ assert.deepEqual(result.p_keys,input.keys)
+ assert.equal(result.p_review,reviewCode)
+ for(const invalid of [{type:'dictionary_word'},{type:'Bad type'},{topicKey:'hu_api_'},{keys:[' ']},{keys:['x','x']},{reviewCode}])
+  await assert.rejects(publishQuestion({...input,...invalid},false,rpc))
+ await assert.rejects(publishQuestion(input,true,rpc))
+})

@@ -292,3 +292,7 @@ Use the hosted agent route `/review-answers` with `topicKey` set to `hu_cooperat
 The same review and publication routes accept WP-Q keys for plant_species (hu_flowers) and city (hu_cities_west, hu_cities_south, hu_cities_north). A city selection must match the full three-county group in the current catalog. Check the returned names and counties before approval.
 
 The question review and publish routes also accept hu_professions (profession), hu_sports (sport) and hu_spoken_languages (language) with up to 100 distinct WP-Q keys. Sports can reuse quickfire-olympics keys. Apply the topic_selection migration first.
+
+## Reviewed API topics
+
+For a new Hungarian question with a fixed answer set, send /review-question with topicKey hu_api_<slug> (2–52 lowercase ASCII letters, digits or underscores starting with a letter), title, titleEn, prompt, type (one catalog entity type except dictionary_word) and keys (1–100 distinct saved stable keys). Check every returned answer. Send the unchanged input plus reviewCode to /publish-question. The API verifies pending answers and activates the exact pool under general_knowledge in one transaction. The game recognizes this category and topic pair automatically. Existing specialized routes retain their checks.
