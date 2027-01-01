@@ -36,3 +36,15 @@ test('city and flower publishing restricts topic and source while preserving boa
   await assert.rejects(publishQuestion({...input,keys:['WP-Q123','WP-Q123']},false,rpc))
  }
 })
+
+test('topic selection restricts types and Olympic keys',async()=>{
+ for(const [type,topicKey] of [['sport','hu_sports'],['language','hu_spoken_languages'],['profession','hu_professions']]){
+  const input={...draft,type,topicKey,keys:['WP-Q123']}
+  const rpc=name=>name
+  assert.equal(await publishQuestion(input,false,rpc),'qf_publish_topic_selection')
+  await assert.rejects(publishQuestion({...input,topicKey:'hu_test'},false,rpc))
+  input.keys=['quickfire-olympics:úszás']
+  if(type==='sport')assert.equal(await publishQuestion(input,false,rpc),'qf_publish_topic_selection')
+  else await assert.rejects(publishQuestion(input,false,rpc))
+ }
+})
