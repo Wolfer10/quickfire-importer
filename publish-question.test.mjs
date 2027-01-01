@@ -25,3 +25,14 @@ test('bulk answer approval requires a scoped explicit review',async()=>{
  for(const fields of [{topicKey:'hu_other'},{keys:[]},{keys:['TJ-x','TJ-x']},{keys:['WP-a']},{keys:Array(10001).fill('TJ-a')}])
    await assert.rejects(approveAnswers({...input,...fields},false,rpc))
 })
+
+test('city and flower publishing restricts topic and source while preserving board game checks',async()=>{
+ const rpc=(name,args)=>{assert.equal(name,'qf_publish_counties_flowers');return args}
+ for(const [type,topicKey] of [['city','hu_cities_west'],['city','hu_cities_south'],['city','hu_cities_north'],['plant_species','hu_flowers']]){
+  const input={...draft,type,topicKey,keys:['WP-Q123']}
+  assert.equal((await publishQuestion(input,false,rpc)).p_type,type)
+  await assert.rejects(publishQuestion({...input,keys:['TJ-game']},false,rpc))
+  await assert.rejects(publishQuestion({...input,topicKey:'hu_other'},false,rpc))
+  await assert.rejects(publishQuestion({...input,keys:['WP-Q123','WP-Q123']},false,rpc))
+ }
+})

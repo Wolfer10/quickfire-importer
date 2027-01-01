@@ -288,3 +288,5 @@ Large allPages reviews above 5,000 candidates or 2.5 MB combine multiple read-on
 ### Approve pending cooperative game answers
 
 Use the hosted agent route `/review-answers` with `topicKey` set to `hu_cooperative_board_games` and `keys` containing 1–10000 distinct TJ- keys. Only uncategorized pending cooperative records qualify. Send the unchanged input plus the returned `reviewCode` to `/approve-answers` after approval. Verification and category links commit together only if the resulting answer pool matches. The source tag and shared_outcome remain unchanged. After uncertain responses recheck /answers before taking further action.
+
+The same review and publication routes accept WP-Q keys for plant_species (hu_flowers) and city (hu_cities_west, hu_cities_south, hu_cities_north). A city selection must match the full three-county group in the current catalog. Check the returned names and counties before approval.
