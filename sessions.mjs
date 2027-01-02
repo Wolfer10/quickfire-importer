@@ -12,7 +12,7 @@ function strings(a=[],max=100){
  return a
 }
 const steps=['create','collect','analyze','resolve','prepare','commit','review','publish','verify','status']
-export const sessionRoutes=['/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
+export const sessionRoutes=['/questions-compact','/import-session/batch','/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
 
 async function search(p,rpc){
  const {names=[],keys=[],urls=[],ids=[],entity,category,fuzzy=false,page=1,pageSize=25,countOnly=false}=p
@@ -126,6 +126,7 @@ async function analyze(b,rpc){
  }
  const report=lint(answers,expected)
  report.errors.push(...issues)
+ if(b.names?.length)report.errors.push(...compareManifest(b.names,answers))
  report.warnings.push(...warnings)
  if(b.source.titles){
   const seen=new Set(rows.flatMap(r=>[r.title,r.original]).map(clean))
@@ -157,6 +158,11 @@ function summary(sessionId,b,input){
  return result
 }
 export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wikipedia){
+ if(route==='/questions-compact'){
+  const topics=await rpc('game_topic_catalog',{})
+  return {questions:topics.map(t=>[t.topic_key,t.prompt])}
+ }
+ if(route==='/import-session/batch')return batchRequest(input,who,rpc,provider)
  if(route==='/search-answers')return search(input,rpc)
  if(route==='/search-questions')return {matches:similar(input.query,await rpc('game_topic_catalog',{}))}
  const action=route.split('/').pop()
@@ -179,7 +185,7 @@ export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wiki
   if(source.titles&&(!strings(source.titles).length||!source.q||unique(source.titles).length!==source.titles.length))fail('Supply unique Wikipedia titles and article URL.')
   if(source.q&&source.source&&source.source!=='wikipedia')fail('Use a Wikipedia source or saved keys.')
   b={draft:{topicKey:d.topicKey,type:d.type,title:clean(d.title),titleEn:clean(d.titleEn),prompt:clean(d.prompt),keys:strings(d.keys)},
-   source,expected,edits,exclude:[],stage:'created'}
+   source,expected,edits,names:strings(input.names),exclude:[],stage:'created'}
   if(action==='prepare')b=await analyze(await collect(b,provider),rpc)
   b=await call('create',b)
  }else{
@@ -223,4 +229,59 @@ export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wiki
   }
  }
  return summary(sid,b,input)
+}
+
+// Reconcile the caller's independent manifest against final saved or proposed names.
+export function compareManifest(names,answers){
+ const issues=[],used=new Set()
+ for(const name of names){
+  const matches=answers.filter(a=>[a.name_hu,a.name_en,...a.accepted_names??[]].some(n=>fold(n)===fold(name)))
+  if(matches.length!==1||!fold(name))issues.push([matches.length?'ambiguous':'missing',name,...matches.map(m=>m.stable_key)])
+  else if(used.has(matches[0].stable_key))issues.push(['repeated-entity',name])
+  else used.add(matches[0].stable_key)
+ }
+ for(const a of answers)if(!used.has(a.stable_key))issues.push(['unexpected',a.stable_key])
+ return issues
+}
+async function resolveNames(item,rpc){
+ const names=strings(item.names)
+ if(!names.length)return item
+ if(names.length!==item.expected)fail('Manifest length differs from expected.')
+ if(item.source?.q||item.draft?.keys?.length)return item
+ const {rows,total}=await rpc('qfs_search',{p:{names,entity:item.draft?.type,limit:201,offset:0}})
+ if(total>rows.length)fail('Too many matches. Supply explicit keys.')
+ const issues=compareManifest(names,rows)
+ if(issues.length)return {blocked:issues.filter(x=>x[0]!=='unexpected')}
+ return {...item,draft:{...item.draft,keys:rows.map(r=>r.stable_key)}}
+}
+
+async function batchRequest({action,items},who,rpc,provider){
+ if(!['prepare','commit','review','status','publish','verify'].includes(action)||
+  !Array.isArray(items)||!items.length||items.length>10)fail('Choose a batch action and 1–10 questions.')
+ const preparing=action==='prepare'
+ const ids=items.map(x=>preparing?x?.draft?.topicKey:x?.sessionId)
+ if(ids.some(x=>typeof x!=='string')||unique(ids).length!==ids.length)fail('Supply distinct topics or sessions.')
+ if(preparing&&unique(items.map(x=>fold(x.draft.prompt))).length!==items.length)fail('Duplicate batch prompts.')
+ const cache=new Map()
+ const shared=(name,args)=>{
+  if(!['game_topic_catalog','qfs_types'].includes(name))return rpc(name,args)
+  if(!cache.has(name))cache.set(name,rpc(name,args))
+  return cache.get(name)
+ }
+ const results=[]
+ async function run(item){
+  try{
+   const next=preparing?await resolveNames(item,shared):{sessionId:item.sessionId,reviewCode:item.reviewCode}
+   if(preparing&&Array.isArray(next.blocked))return {stage:'blocked',issues:next.blocked}
+   const r=await sessionRequest('/import-session/'+action,next,who,shared,provider)
+   const {stage,sessionId,found,reviewCode,receipt,verified,issues,errors,warnings}=r
+   return {stage,...preparing&&{sessionId,new:r.new},found,reviewCode,verified,
+    ...receipt?.batch&&action==='commit'&&{batch:receipt.batch},
+    ...issues?.length&&{issues,errors,warnings}}
+  }catch(e){
+   return {stage:preparing?'blocked':'check-status',error:e instanceof ImportError?e.message:'Check provider or session status.'}
+  }
+ }
+ for(let i=0;i<items.length;i+=3)results.push(...await Promise.all(items.slice(i,i+3).map(run)))
+ return {results}
 }

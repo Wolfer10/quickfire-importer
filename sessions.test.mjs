@@ -34,3 +34,33 @@ test('session collects paginated sources, blocks stale approval and reports exis
  assert.equal(blocked.stage,'blocked')
  assert.equal(blocked.reviewCode,undefined)
 })
+
+test('compact catalog and independent manifest reconciliation',async()=>{
+ const rpc=async (name,p)=>name==='qfs_session'?{version:1,body:p.p}:name==='game_topic_catalog'?[{topic_key:'old',prompt:'Old',title:'Title'}]:
+  name==='qfs_types'?['general_item']:name==='qfs_search'?{rows:[{...row,type_key:'general_item'}],total:1}:null
+ assert.deepEqual(await sessionRequest('/questions-compact',{},'agent',rpc),{questions:[['old','Old']]})
+ const draft={topicKey:'hu_api_example',type:'general_item',title:'Teszt',titleEn:'Test',prompt:'Mondj egy csillagképet!'}
+ const item={draft,names:['missing'],expected:1}
+ const call=items=>sessionRequest('/import-session/batch',{action:'prepare',items},'agent',rpc)
+ assert.equal((await call([item])).results[0].issues[0][0],'missing')
+ await assert.rejects(call([item,item]))
+ await assert.rejects(call(Array(11).fill(item)))
+ assert.equal((await call([{...item,draft:{...draft,keys:['WP-Q1']}}])).results[0].stage,'blocked')
+})
+test('batch isolates failures, preserves order and shares catalog reads',async()=>{
+ let reads=0
+ const rpc=async(name,p)=>{
+  if(name==='game_topic_catalog'){reads++;return []}
+  if(name==='qfs_types')return ['general_item']
+  if(name==='qfs_search')return {rows:[{...row,type_key:'general_item'}],total:1}
+  if(name==='qfs_session')return {version:1,body:p.p}
+ }
+ const items=Array.from({length:10},(_,i)=>({draft:{topicKey:'hu_api_q'+i,type:'general_item',title:'Teszt',titleEn:'Test',prompt:'Prompt '+i},names:[i===1?'unknown':'merleg'],expected:1}))
+ const {results}=await sessionRequest('/import-session/batch',{action:'prepare',items},'agent',rpc)
+ assert.equal(reads,1)
+ assert.equal(results.length,10)
+ assert.equal(results[1].stage,'blocked')
+ assert.equal(results.filter(r=>r.stage==='ready').length,9)
+ assert.ok(results[0].reviewCode)
+ assert.equal(results[0].rows,undefined)
+})
