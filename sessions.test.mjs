@@ -137,3 +137,13 @@ test('batch verification compares live labels and reads the catalog once',async(
  assert.equal(results[1].verified,false)
  assert.deepEqual(results[1].rotation,['music','artists'])
 })
+
+test('animal topic deactivation checks the exact scope and approval',async()=>{
+ const input={keys:['hu_api_bears'],status:'needs_data'}
+ const rpc=(name,p)=>{assert.equal(name,'qfs_animal_topic_status');return p}
+ const call=(op,p)=>sessionRequest('/animal-topic-status-'+op,p,'agent',rpc)
+ assert.equal((await call('review',input)).p_review,null)
+ await assert.rejects(call('confirm',input))
+ await assert.rejects(call('review',{...input,keys:['hu_api_bears','hu_api_bears']}))
+ assert.equal((await call('confirm',{...input,reviewCode:'a'.repeat(64)})).p_status,'needs_data')
+})

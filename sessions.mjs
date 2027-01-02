@@ -46,7 +46,15 @@ async function classify(route,input,rpc){
  if(unique(items.map(x=>x.topicKey)).length!==items.length)fail('Duplicate topic.')
  return rpc('qfs_classify',{items,approval:confirm?input.reviewCode:null})
 }
-export const sessionRoutes=['/rotation-catalog','/rotation-review','/rotation-confirm','/questions-compact','/import-session/batch','/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
+async function animalStatus(route,input,rpc){
+ const confirm=route==='/animal-topic-status-confirm'
+ const {keys,status,reviewCode}=input
+ if(!['active','needs_data'].includes(status)||!Array.isArray(keys)||!keys.length||keys.length>100||
+   unique(keys).length!==keys.length||!keys.every(k=>typeof k==='string'&&/^hu_api_[a-z][a-z0-9_]{1,51}$/.test(k))||
+   (confirm?!/^[a-f0-9]{64}$/.test(reviewCode||''):reviewCode!==undefined))fail('Check topics, status and approval.')
+ return rpc('qfs_animal_topic_status',{p_keys:keys,p_status:status,p_review:confirm?reviewCode:null})
+}
+export const sessionRoutes=['/animal-topic-status-review','/animal-topic-status-confirm','/rotation-catalog','/rotation-review','/rotation-confirm','/questions-compact','/import-session/batch','/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
 
 async function search(p,rpc){
  const {names=[],keys=[],urls=[],ids=[],entity,category,fuzzy=false,page=1,pageSize=25,countOnly=false}=p
@@ -255,6 +263,7 @@ function summary(sessionId,b,input){
  return result
 }
 export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wikipedia){
+ if(route.startsWith('/animal-topic-status-'))return animalStatus(route,input,rpc)
  if(route.startsWith('/rotation-'))return classify(route,input,rpc)
  if(route==='/questions-compact'){
   const topics=await rpc('game_topic_catalog',{})

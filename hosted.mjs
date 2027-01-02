@@ -90,5 +90,5 @@ export default async function handler(req,res){
    return fail(503,'Configure the provider key in GitHub Actions.')
  }catch(error){if(error instanceof ImportError||error instanceof WikipediaInputError)return fail(400,error.message)
    return fail(502,'Provider request failed. Check the query, API configuration and service limits.')}
- finally{if(route==='/import-session/batch'&&['commit','publish'].includes(input?.action)||route==='/import-session/commit'||route==='/import-session/publish'||route==='/approve-answers'||route==='/publish-question'||route==='/bulk-edit/confirm'||route==='/confirm'||route==='/revert')tableCache.clear()}
+ finally{if(route==='/animal-topic-status-confirm'||route==='/import-session/batch'&&['commit','publish'].includes(input?.action)||route==='/import-session/commit'||route==='/import-session/publish'||route==='/approve-answers'||route==='/publish-question'||route==='/bulk-edit/confirm'||route==='/confirm'||route==='/revert')tableCache.clear()}
 }
