@@ -12,7 +12,41 @@ function strings(a=[],max=100){
  return a
 }
 const steps=['create','collect','analyze','resolve','prepare','commit','review','publish','verify','status']
-export const sessionRoutes=['/questions-compact','/import-session/batch','/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
+const categories=["geography","science","history","language","literature","transport","sports","everyday","food","nature","entertainment","music"]
+function rotation(d){
+ const defaults=new Map(Object.entries({
+  country:'geography/countries',city:'geography/cities',flag:'geography/countries',
+  chemical_element:'science/chemistry',math_concept:'science/mathematics',
+  historical_person:'history/people',historical_event:'history/events',castle:'history/landmarks',
+  actor:'entertainment/film',movie:'entertainment/film',board_game:'entertainment/games',
+  language:'language/languages',book:'literature/books',author:'literature/authors',
+  music_artist:'music/artists',song:'music/songs',drink:'food/drinks',dish:'food/dishes',food_item:'food/dishes',
+  animal_species:'nature/animals',plant_species:'nature/plants',sport:'sports/disciplines',
+  athlete:'sports/athletes',profession:'everyday/work'
+ }))
+ if(d.category===undefined&&d.subcategory===undefined){
+  const [category,subcategory]=(defaults.get(d.type)||'everyday/general').split('/')
+  return {category,subcategory}
+ }
+ if(!categories.includes(d.category)||typeof d.subcategory!=='string'||!/^[a-z][a-z0-9_]{0,47}$/.test(d.subcategory))fail('Choose a valid gameplay category and subcategory.')
+ return {category:d.category,subcategory:d.subcategory}
+}
+async function classify(route,input,rpc){
+ if(route==='/rotation-catalog'){
+  const topics=await rpc('game_rotation_catalog',{})
+  return {rows:topics.filter(t=>t.letter_field==='hu'&&!/English names/i.test(t.letter_hint||'')).map(t=>[t.topic_key,t.game_category,t.game_subcategory])}
+ }
+ const confirm=route==='/rotation-confirm'
+ if(!Array.isArray(input.items)||!input.items.length||input.items.length>200||
+   (confirm?!/^[a-f0-9]{64}$/.test(input.reviewCode||''):input.reviewCode!==undefined))fail('Check rotation selection and approval.')
+ const items=input.items.map(x=>{
+  if(!x?.category||typeof x.topicKey!=='string'||!x.topicKey.trim())fail('Explicit category and topic required.')
+  return {topicKey:x.topicKey,...rotation(x)}
+ })
+ if(unique(items.map(x=>x.topicKey)).length!==items.length)fail('Duplicate topic.')
+ return rpc('qfs_classify',{items,approval:confirm?input.reviewCode:null})
+}
+export const sessionRoutes=['/rotation-catalog','/rotation-review','/rotation-confirm','/questions-compact','/import-session/batch','/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
 
 async function search(p,rpc){
  const {names=[],keys=[],urls=[],ids=[],entity,category,fuzzy=false,page=1,pageSize=25,countOnly=false}=p
@@ -134,6 +168,7 @@ async function analyze(b,rpc){
  report.errors.push(...issues)
  if(b.names?.length)report.errors.push(...compareManifest(b.names,answers))
  report.warnings.push(...warnings)
+ if(d.category==='everyday'&&d.subcategory==='general')report.warnings.push(['check-rotation'])
  if(b.source.titles){
   const seen=new Set(rows.flatMap(r=>[r.title,r.original]).map(clean))
   const missing=b.source.titles.filter(t=>!seen.has(clean(t.replaceAll('_',' '))))
@@ -147,7 +182,7 @@ async function analyze(b,rpc){
 
 function summary(sessionId,b,input){
  const {stage,expected,receipt,publication,report,answers=[],fresh=[],externalNames}=b
- const result={sessionId,stage,topicKey:b.draft.topicKey,expected,found:answers.length||b.rows?.length||0,
+ const result={sessionId,stage,rotation:[b.draft.category,b.draft.subcategory],topicKey:b.draft.topicKey,expected,found:answers.length||b.rows?.length||0,
   existing:answers.length-fresh.length,new:fresh.length,externalNames,receipt,publication}
  if(report){
   const {errors,warnings,checks,normalizedNames}=report
@@ -164,6 +199,7 @@ function summary(sessionId,b,input){
  return result
 }
 export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wikipedia){
+ if(route.startsWith('/rotation-'))return classify(route,input,rpc)
  if(route==='/questions-compact'){
   const topics=await rpc('game_topic_catalog',{})
   return {questions:topics.map(t=>[t.topic_key,t.prompt])}
@@ -177,7 +213,7 @@ export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wiki
  if(!who||typeof sid!=='string'||!/^[a-f0-9-]{36}$/.test(sid))fail('Session ID required.')
  let rev=0
  const call=async(op,p={})=>{
-  const v=await rpc('qfs_session',{op,sid,who,rev,p})
+  const v=op==='publish'&&p.code?await rpc('qfs_publish_rotation',{sid,who,rev,p}):await rpc('qfs_session',{op,sid,who,rev,p})
   rev=v.version
   return v.body
  }
@@ -190,7 +226,7 @@ export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wiki
    !Number.isInteger(expected)||expected<1||expected>100)fail('Check draft, catalog type and expected count.')
   if(source.titles&&(!strings(source.titles).length||!source.q||unique(source.titles).length!==source.titles.length))fail('Supply unique Wikipedia titles and article URL.')
   if(source.q&&source.source&&source.source!=='wikipedia')fail('Use a Wikipedia source or saved keys.')
-  b={draft:{topicKey:d.topicKey,type:d.type,title:clean(d.title),titleEn:clean(d.titleEn),prompt:clean(d.prompt),keys:strings(d.keys)},
+  b={draft:{...rotation(d),topicKey:d.topicKey,type:d.type,title:clean(d.title),titleEn:clean(d.titleEn),prompt:clean(d.prompt),keys:strings(d.keys)},
    source,expected,edits,names:strings(input.names),exclude:[],stage:'created'}
   if(action==='prepare')b=await analyze(await collect(b,provider),rpc)
   b=await call('create',b)
@@ -281,7 +317,7 @@ async function batchRequest({action,items},who,rpc,provider){
    if(preparing&&Array.isArray(next.blocked))return {stage:'blocked',issues:next.blocked}
    const r=await sessionRequest('/import-session/'+action,next,who,shared,provider)
    const {stage,sessionId,found,reviewCode,receipt,verified,issues,errors,warnings}=r
-   return {stage,...preparing&&{sessionId,new:r.new},found,reviewCode,verified,
+   return {stage,...preparing&&{sessionId,new:r.new,rotation:r.rotation},found,reviewCode,verified,
     ...receipt?.batch&&action==='commit'&&{batch:receipt.batch},
     ...issues?.length&&{issues,errors,warnings}}
   }catch(e){

@@ -89,3 +89,13 @@ test('pending answers linked to live topics block preparation before import',asy
  assert.equal(batch.results[0].stage,'ready')
  assert.equal(checks,2)
 })
+
+test('rotation updates require explicit valid pairs, unique topics and a separate review',async()=>{
+ const items=[{topicKey:'hu_sports',category:'sports',subcategory:'disciplines'}]
+ const call=(op,input)=>sessionRequest('/rotation-'+op,input,'agent',(name,p)=>p)
+ assert.deepEqual((await call('review',{items})).items,items)
+ await assert.rejects(call('confirm',{items}))
+ await assert.rejects(call('review',{items:[...items,...items]}))
+ await assert.rejects(call('review',{items:[{...items[0],category:'bad'}]}))
+ assert.equal((await call('confirm',{items,reviewCode:'a'.repeat(64)})).approval,'a'.repeat(64))
+})
