@@ -1,3 +1,4 @@
+import {sessionRequest,sessionRoutes} from './sessions.mjs'
 import {publishQuestion,approveAnswers} from './publish-question.mjs'
 import {games} from './board-games.mjs'
 import {searchTable} from './table-search.mjs'
@@ -44,7 +45,7 @@ export default async function handler(req,res){
      (input.mappings===undefined||(Array.isArray(input.mappings)&&!input.mappings.length))
    const aliasConfirm=route==='/bulk-edit/confirm'&&Array.isArray(input?.edits)&&input.edits.length>0&&
      input.edits.every(edit=>edit&&Array.isArray(edit.addAliases)&&!Object.hasOwn(edit,'hu')&&!Object.hasOwn(edit,'en'))
-   if(!trackedImport&&!dictionaryImport&&!aliasConfirm&&!['/review-answers','/approve-answers','/review-question','/publish-question','/table-search','/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
+   if(!sessionRoutes.includes(route)&&!trackedImport&&!dictionaryImport&&!aliasConfirm&&!['/review-answers','/approve-answers','/review-question','/publish-question','/table-search','/questions','/answers','/search','/preview','/catalog','/plan','/bulk-edit','/bulk-edit/preview'].includes(route))
      return fail(403,'Agent access is limited to search, review, tracked base or reviewed column imports, reviewed Wiktionary imports and alias additions.')
    administrator='agent:quickfire'
  }else{
@@ -62,6 +63,7 @@ export default async function handler(req,res){
  }
  try{
    if(!input||typeof input!=='object'||JSON.stringify(input).length>(['/review-answers','/approve-answers','/bulk-edit','/bulk-edit/preview','/bulk-edit/confirm','/preview','/plan','/confirm'].includes(route)?4000000:64000))return fail(400,'Invalid input')
+   if(sessionRoutes.includes(route))return res.json(await sessionRequest(route,input,administrator))
    if(input.source==='wiktionary'&&['/search','/preview','/confirm'].includes(route))
      return res.json(await dictionaryRequest(route,input,administrator))
    if(route==='/review-answers'||route==='/approve-answers')return res.json(await approveAnswers(input,route==='/approve-answers'))
@@ -88,5 +90,5 @@ export default async function handler(req,res){
    return fail(503,'Configure the provider key in GitHub Actions.')
  }catch(error){if(error instanceof ImportError||error instanceof WikipediaInputError)return fail(400,error.message)
    return fail(502,'Provider request failed. Check the query, API configuration and service limits.')}
- finally{if(route==='/approve-answers'||route==='/publish-question'||route==='/bulk-edit/confirm'||route==='/confirm'||route==='/revert')tableCache.clear()}
+ finally{if(route==='/import-session/commit'||route==='/import-session/publish'||route==='/approve-answers'||route==='/publish-question'||route==='/bulk-edit/confirm'||route==='/confirm'||route==='/revert')tableCache.clear()}
 }

@@ -1,0 +1,226 @@
+import {createHash,randomUUID} from 'node:crypto'
+import {candidate,ImportError,schemaRPC} from './imports.mjs'
+import {wikipedia} from './wikipedia.mjs'
+
+const fail=message=>{throw new ImportError(message)}
+const clean=s=>String(s??'').normalize('NFC').trim().replace(/\s+/g,' ')
+const fold=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
+const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
+const unique=a=>[...new Set(a)]
+function strings(a=[],max=100){
+ if(!Array.isArray(a)||a.length>max||a.some(s=>typeof s!=='string'||!s.trim()||s.length>512))fail('Invalid list of names or identifiers.')
+ return a
+}
+const steps=['create','collect','analyze','resolve','prepare','commit','review','publish','verify','status']
+export const sessionRoutes=['/search-answers','/search-questions',...steps.map(s=>'/import-session/'+s)]
+
+async function search(p,rpc){
+ const {names=[],keys=[],urls=[],ids=[],entity,category,fuzzy=false,page=1,pageSize=25,countOnly=false}=p
+ const all=unique([...strings(keys),...strings(ids).map(id=>'WP-'+id)])
+ if(!strings(names).length&&!all.length&&!strings(urls).length)fail('Supply names, keys, IDs or URLs.')
+ strings(urls)
+ if(!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(pageSize)||pageSize<1||pageSize>100)fail('Invalid page.')
+ const v=await rpc('qfs_search',{p:{names,keys:all,urls,entity,category,fuzzy,limit:countOnly?0:pageSize,offset:(page-1)*pageSize}})
+ return {total:v.total,page,hasMore:page*pageSize<v.total,rows:v.rows.map(r=>p.compact===false?r:
+  {key:r.stable_key,hu:r.name_hu,en:r.name_en,type:r.type_key,match:r.identity_hit?'source':r.exact?'name':'fuzzy'})}
+}
+export function similar(query,topics){
+ const tokens=s=>new Set(clean(s).split(' ').map(fold).filter(w=>w.length>2&&!['mondj','egy','egyet','name','the'].includes(w)))
+ const words=tokens(query),q=fold(query)
+ if(!q)fail('Supply a question or title.')
+ return topics.map(t=>{
+  const other=tokens(t.prompt+' '+t.title)
+  const score=Math.max(...[t.prompt,t.title,t.topic_key].map(v=>fold(v)===q?1:fold(v).includes(q)?.85:0),
+   [...words].filter(w=>other.has(w)).length/Math.max(1,words.size)*.9)
+  return {key:t.topic_key,prompt:t.prompt,score}
+ }).filter(t=>t.score>=.45).sort((a,b)=>b.score-a.score).slice(0,8)
+}
+export function lint(rows,expected){
+ const errors=[],warnings=[],owners=new Map(),ids=new Set()
+ let checks=0
+ if(rows.length!==expected)errors.push(['coverage',rows.length,expected])
+ if(rows.length<10)warnings.push(['small-pool'])
+ for(const r of rows){
+  const k=r.stable_key
+  if(ids.has(k))errors.push(['duplicate-id',k])
+  ids.add(k)
+  if(!fold(r.name_hu))errors.push(['missing-playable-hu',k])
+  if(!r.name_en)warnings.push(['missing-en',k])
+  if(r.verification&&!['verified','human_review'].includes(r.verification))errors.push(['ineligible',k])
+  if(/egyértelműsítő lap|disambiguation/i.test(r.name_hu))errors.push(['disambiguation',k])
+  const bare=r.name_hu?.split(' (')[0]
+  const names=unique([r.name_hu,r.name_en,...r.accepted_names??[]].filter(Boolean))
+  if(bare&&!names.includes(bare))warnings.push(['missing-short-name',k,bare])
+  for(const name of names){
+   const value=fold(name)
+   if(!value){warnings.push(['unsupported-script',k,name]);continue}
+   if(name.length>80)warnings.push(['long-name',k])
+   if(owners.has(value)&&owners.get(value)!==k)errors.push(['alias-collision',k,owners.get(value),name])
+   owners.set(value,k)
+   checks++
+  }
+ }
+ return {errors,warnings,checks,distinct:ids.size,normalizedNames:owners.size}
+}
+
+async function collect(b,provider){
+ const {q,titles,links}=b.source
+ const rows=[],seen=new Set()
+ if(titles){
+  for(let i=0;i<titles.length;i+=50)rows.push(...(await provider({q,titles:titles.slice(i,i+50)})).rows)
+ }else if(q){
+  let cursor
+  do{
+   const page=await provider({q,links,cursor})
+   rows.push(...page.rows)
+   cursor=page.next
+   if(rows.length>100||seen.has(cursor)||seen.size>=10)fail('Narrow the source. Pagination exceeded the session limit or repeated.')
+   seen.add(cursor)
+  }while(cursor)
+ }
+ if(rows.length>100)fail('At most 100 answers per topic.')
+ return {...b,rows,stage:'collected'}
+}
+function localize(row,edit={}){
+ const base=candidate('wikipedia',row)
+ const hu=clean(edit.hu??row.hu),en=clean(edit.en??row.en)
+ const aliases=unique([hu,en,row.title,row.hu,row.en,...strings(edit.aliases,40)].map(clean).filter(Boolean))
+ if(aliases.some(a=>a.length>512))fail('Name too long.')
+ return {...base,name_hu:hu,name_en:en,accepted_names:aliases}
+}
+async function analyze(b,rpc){
+ const {draft:d,rows,edits,expected}=b
+ const keys=strings(d.keys)
+ const excluded=new Set(b.exclude)
+ const candidates=rows.filter(r=>!excluded.has(r.id)).map(r=>localize(r,edits[r.id]??edits[r.original||r.title]))
+ if(keys.length+candidates.length>100)fail('Choose up to 100 answers.')
+ const topics=await rpc('game_topic_catalog',{})
+ const types=await rpc('qfs_types',{})
+ if(!types.includes(d.type))fail('Unknown catalog entity type.')
+ const issues=[],warnings=[],fresh=[],answers=[],matches=[]
+ const existing=topics.find(t=>t.topic_key===d.topicKey||fold(t.prompt)===fold(d.prompt))
+ if(existing)issues.push(['existing-topic',existing.topic_key])
+ const related=similar(d.prompt,topics)
+ if(related.length)warnings.push(['similar-topics',related])
+ const all=[...keys,...candidates.map(r=>r.stable_key)]
+ const found=all.length?await rpc('qfs_search',{p:{keys:all,urls:candidates.map(r=>r.source_url),limit:201,offset:0}}):{rows:[]}
+ if(found.total>200)fail('Ambiguous source URLs.')
+ const saved=new Map(found.rows.map(r=>[r.stable_key,r]))
+ for(const k of keys){
+  if(!saved.has(k))issues.push(['missing-key',k])
+  else answers.push(saved.get(k))
+ }
+ for(const item of candidates){
+  const hit=saved.get(item.stable_key)
+  if(hit)answers.push(hit)
+  else if(found.rows.some(r=>r.source_url===item.source_url))issues.push(['source-id-conflict',item.stable_key])
+  else {fresh.push({base:item,values:{}});answers.push(item)}
+ }
+ for(const a of answers)if(a.type_key&&a.type_key!==d.type)issues.push(['wrong-type',a.stable_key,a.type_key])
+ if(fresh.length){
+  const names=unique(fresh.flatMap(f=>f.base.accepted_names))
+  for(let i=0;i<names.length;i+=100){
+   const m=await rpc('qfs_search',{p:{names:names.slice(i,i+100),limit:100,offset:0}})
+   matches.push(...m.rows.map(r=>r.stable_key))
+  }
+ }
+ const report=lint(answers,expected)
+ report.errors.push(...issues)
+ report.warnings.push(...warnings)
+ if(b.source.titles){
+  const seen=new Set(rows.flatMap(r=>[r.title,r.original]).map(clean))
+  const missing=b.source.titles.filter(t=>!seen.has(clean(t.replaceAll('_',' '))))
+  if(missing.length)report.errors.push(['unresolved-titles',missing])
+ }
+ const next={...b,answers,fresh,keys:answers.map(a=>a.stable_key),report,externalNames:unique(matches).length,
+  stage:report.errors.length?'blocked':'ready'}
+ next.code=next.stage==='ready'?hash([d,answers,expected,report]):null
+ return next
+}
+
+function summary(sessionId,b,input){
+ const {stage,expected,receipt,publication,report,answers=[],fresh=[],externalNames}=b
+ const result={sessionId,stage,topicKey:b.draft.topicKey,expected,found:answers.length||b.rows?.length||0,
+  existing:answers.length-fresh.length,new:fresh.length,externalNames,receipt,publication}
+ if(report){
+  const {errors,warnings,checks,normalizedNames}=report
+  Object.assign(result,{errors:errors.length,warnings:warnings.length,checks,normalizedNames,
+   issues:[...errors,...warnings].slice(0,10)})
+  if(input.details==='issues')result.issues=[...errors,...warnings]
+  if(!errors.length&&['ready','reviewed'].includes(stage))result.reviewCode=b.code
+ }
+ if(input.details==='rows'){
+  const page=input.page??1
+  if(!Number.isInteger(page)||page<1)fail('Invalid page.')
+  result.rows=(answers.length?answers:b.rows??[]).slice((page-1)*25,page*25)
+ }
+ return result
+}
+export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wikipedia){
+ if(route==='/search-answers')return search(input,rpc)
+ if(route==='/search-questions')return {matches:similar(input.query,await rpc('game_topic_catalog',{}))}
+ const action=route.split('/').pop()
+ const start=['prepare','create'].includes(action)
+ const sid=start?randomUUID():input.sessionId
+ if(!who||typeof sid!=='string'||!/^[a-f0-9-]{36}$/.test(sid))fail('Session ID required.')
+ let rev=0
+ const call=async(op,p={})=>{
+  const v=await rpc('qfs_session',{op,sid,who,rev,p})
+  rev=v.version
+  return v.body
+ }
+ let b
+ if(start){
+  const {draft:d,source={},expected,edits={}}=input
+  if(!d||!/^hu_api_[a-z][a-z0-9_]{1,51}$/.test(d.topicKey)||!(/^[a-z][a-z0-9_]{0,47}$/.test(d.type))||
+   ['board_game','dictionary_word'].includes(d.type)&&source.q||d.type==='dictionary_word'||
+   ![d.title,d.titleEn,d.prompt].every((v,i)=>typeof v==='string'&&clean(v)&&v.length<=(i===2?300:100))||
+   !Number.isInteger(expected)||expected<1||expected>100)fail('Check draft, catalog type and expected count.')
+  if(source.titles&&(!strings(source.titles).length||!source.q||unique(source.titles).length!==source.titles.length))fail('Supply unique Wikipedia titles and article URL.')
+  if(source.q&&source.source&&source.source!=='wikipedia')fail('Use a Wikipedia source or saved keys.')
+  b={draft:{topicKey:d.topicKey,type:d.type,title:clean(d.title),titleEn:clean(d.titleEn),prompt:clean(d.prompt),keys:strings(d.keys)},
+   source,expected,edits,exclude:[],stage:'created'}
+  if(action==='prepare')b=await analyze(await collect(b,provider),rpc)
+  b=await call('create',b)
+ }else{
+  b=await call(action==='verify'?'verify':'get')
+  if(['collect','analyze','resolve'].includes(action)){
+   if(!['created','collected','ready','blocked'].includes(b.stage))fail('Session already committed.')
+   if(action==='collect')b=await collect(b,provider)
+   else{
+    if(!b.rows)fail('Collect first.')
+    if(action==='resolve'){
+     b.edits={...b.edits,...input.edits}
+     b.exclude=strings(input.exclude??b.exclude)
+    }
+    b=await analyze(b,rpc)
+   }
+   b=await call('save',b)
+  }else if(['commit','publish','review'].includes(action)){
+   if(action!=='review'){
+    if(b.stage!==(action==='commit'?'ready':'reviewed')||!b.code||input.reviewCode!==b.code||b.report.errors.length||(action==='publish'&&lint(b.answers,b.expected).errors.length))
+     fail('Review changed or blocked. Check session status.')
+   }
+   if(action==='commit'){
+    b=await call('commit',{code:b.code})
+    b=await call('review')
+   }else b=await call(action,{code:input.reviewCode})
+  }
+ }
+ if(['reviewed','published'].includes(b.stage)){
+  const rows=action==='verify'?b.pool??[]:b.answers
+  b.report=lint(rows,b.expected)
+  const byKey=new Map(rows.map(r=>[r.stable_key,r]))
+  if(b.keys.some(k=>!byKey.has(k)))b.report.errors.push(['membership'])
+  if(action==='verify'){
+   if(!b.active)b.report.errors.push(['inactive-or-ineligible'])
+   for(const a of b.answers){
+    const r=byKey.get(a.stable_key)
+    if(!r||a.name_hu!==r.name_hu||a.name_en!==r.name_en||JSON.stringify(a.accepted_names)!==JSON.stringify(r.accepted_names))
+     b.report.errors.push(['changed-answer',a.stable_key])
+   }
+   return {...summary(sid,b,input),verified:!b.report.errors.length}
+  }
+ }
+ return summary(sid,b,input)
+}

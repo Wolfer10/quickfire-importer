@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 export class ImportError extends Error {}
 const normalize=value=>value.trim().normalize('NFC').replace(/\s+/g,' ').toLowerCase()
 
-function candidate(source,row){
+export function candidate(source,row){
  const id=String(row.id)
  let source_url
  let source_note=source+' · '+id

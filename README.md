@@ -296,3 +296,11 @@ The question review and publish routes also accept hu_professions (profession), 
 ## Reviewed API topics
 
 For a new Hungarian question with a fixed answer set, send /review-question with topicKey hu_api_<slug> (2–52 lowercase ASCII letters, digits or underscores starting with a letter), title, titleEn, prompt, type (one catalog entity type except dictionary_word) and keys (1–100 distinct saved stable keys). Check every returned answer. Send the unchanged input plus reviewCode to /publish-question. The API verifies pending answers and activates the exact pool under general_knowledge in one transaction. The game recognizes this category and topic pair automatically. Existing specialized routes retain their checks.
+
+## Compact question sessions
+
+Use authenticated POST /api with route /import-session/prepare and input {draft:{topicKey,title,titleEn,prompt,type,keys},expected,source:{q,titles},edits}. Keys are optional saved stable keys. Source is optional for saved pools. Use a Wikipedia URL with titles or a category, optionally links:true. Wikipedia batches follow redirects and page automatically. Limit the combined selection to 100 and one catalog type. Use existing mapped imports for detail fields and other providers, then pass saved keys. Specify edits by Wikidata ID or original article title with hu, en and aliases. Use /import-session/create, /collect and /analyze for separate steps under the same prefix.
+
+Use sessionId for status, resolve, commit, review, publish and verify. Resolve accepts edits or exclude (source IDs). Inspect details:"issues" or details:"rows" with page (25 rows). Commit requires the ready reviewCode and returns the tracked receipt and a fresh publication code. Publish requires that new reviewCode. Verify checks the active catalog, pool, aliases and normalized keys. Reconcile uncertain responses via status before proceeding. If committed without a publication code, use review. Do not retry writes blindly.
+
+Use /search-questions with query for lexical similarity. /search-answers accepts names, keys, ids (Q IDs), urls, entity, category, fuzzy, page, pageSize, countOnly or compact:false. It matches aliases exactly after folding and fuzzy matches primary names. External name matches are informational for distinct source identities. Review factual eligibility separately.
