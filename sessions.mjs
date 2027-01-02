@@ -97,11 +97,66 @@ export function lint(rows,expected){
  return {errors,warnings,checks,distinct:ids.size,normalizedNames:owners.size}
 }
 
+const titleKey=s=>clean(String(s??'').replaceAll('_',' ')).replace(/[–—]/g,'-').replace(/[’‘]/g,"'").toLowerCase()
+async function titleBatch(q,titles,provider){
+ const rows=(await provider({q,titles})).rows
+ const missing=titles.filter(t=>!rows.some(r=>[r.original,r.title].includes(t)))
+ // Try typographical alternatives only. Never pick a fuzzy search result.
+ const variants=new Map()
+ for(const t of missing){
+  const basic=clean(t.replaceAll('_',' ')).replace(/[’‘]/g,"'").replace(/[–—]/g,'-')
+  const capped=basic.replace(/-(\p{Ll})/gu,(_,c)=>'-'+c.toUpperCase())
+  for(const name of unique([basic,capped,basic.replaceAll('-','–'),capped.replaceAll('-','–'),basic.replaceAll("'","’")])){
+   if(name!==t&&!titles.includes(name))variants.set(name,t)
+  }
+ }
+ const extra=[],list=[...variants.keys()]
+ for(let i=0;i<list.length;i+=50)extra.push(...(await provider({q,titles:list.slice(i,i+50)})).rows)
+ for(const t of missing){
+  const hits=[...rows.filter(r=>titleKey(r.original||r.title)===titleKey(t)),...extra.filter(r=>variants.get(r.original||r.title)===t)]
+  if(unique(hits.map(r=>r.id)).length!==1)continue
+  if(!rows.includes(hits[0]))rows.push({...hits[0],original:t})
+  else if(!titles.includes(hits[0].original||hits[0].title))hits[0].original=t
+ }
+ return rows
+}
+function localizedCandidate(row,edits,manifest){
+ const edit=edits[row.id]??edits[row.original]??edits[row.title]??{}
+ const base=localize(row,edit)
+ for(const field of ['name_hu','name_en']){
+  const bare=base[field].split(' (')[0]
+  if(bare&&bare!==base[field]&&manifest?.some(n=>fold(n)===fold(bare)))base.accepted_names=unique([...base.accepted_names,bare])
+ }
+ return base
+}
+async function discover(candidates,d,saved,rpc,issues){
+ const pending=candidates.filter(c=>!saved.has(c.stable_key))
+ if(!pending.length)return new Map()
+ const names=unique(pending.flatMap(r=>[r.name_hu,r.name_en]).filter(Boolean))
+ const pool=new Map(),reuse=new Map()
+ for(let i=0;i<names.length;i+=40){
+  const m=await rpc('qfs_search',{p:{names:names.slice(i,i+40),entity:d.type,limit:201,offset:0}})
+  if(m.total>m.rows.length)fail('Too many saved matches. Narrow the selection.')
+  for(const r of m.rows)if(r.type_key===d.type)pool.set(r.stable_key,r)
+ }
+ for(const c of pending){
+  const hits=[...pool.values()].filter(r=>r.source_url===c.source_url||
+    (!r.stable_key.startsWith('WP-')&&!r.stable_key.startsWith('codex_hungarian_words_')&&fold(c.name_hu)&&fold(c.name_en)&&
+    fold(r.name_hu)===fold(c.name_hu)&&fold(r.name_en)===fold(c.name_en)))
+  if(hits.length>1)issues.push(['ambiguous-saved',c.stable_key,...hits.map(r=>r.stable_key)])
+  else if(hits.length===1){
+   reuse.set(c.stable_key,hits[0])
+   saved.set(hits[0].stable_key,hits[0])
+  }
+ }
+ return reuse
+}
+
 async function collect(b,provider){
  const {q,titles,links}=b.source
  const rows=[],seen=new Set()
  if(titles){
-  for(let i=0;i<titles.length;i+=50)rows.push(...(await provider({q,titles:titles.slice(i,i+50)})).rows)
+  for(let i=0;i<titles.length;i+=50)rows.push(...await titleBatch(q,titles.slice(i,i+50),provider))
  }else if(q){
   let cursor
   do{
@@ -126,7 +181,7 @@ async function analyze(b,rpc){
  const {draft:d,rows,edits,expected}=b
  const keys=strings(d.keys)
  const excluded=new Set(b.exclude)
- const candidates=rows.filter(r=>!excluded.has(r.id)).map(r=>localize(r,edits[r.id]??edits[r.original||r.title]))
+ const candidates=rows.filter(r=>!excluded.has(r.id)).map(r=>localizedCandidate(r,edits,b.names))
  if(keys.length+candidates.length>100)fail('Choose up to 100 answers.')
  const topics=await rpc('game_topic_catalog',{})
  const types=await rpc('qfs_types',{})
@@ -144,8 +199,9 @@ async function analyze(b,rpc){
   if(!saved.has(k))issues.push(['missing-key',k])
   else answers.push(saved.get(k))
  }
+ const reuse=await discover(candidates,d,saved,rpc,issues)
  for(const item of candidates){
-  const hit=saved.get(item.stable_key)
+  const hit=saved.get(item.stable_key)??reuse.get(item.stable_key)
   if(hit)answers.push(hit)
   else if(found.rows.some(r=>r.source_url===item.source_url))issues.push(['source-id-conflict',item.stable_key])
   else {fresh.push({base:item,values:{}});answers.push(item)}
@@ -267,7 +323,10 @@ export async function sessionRequest(route,input,who,rpc=schemaRPC,provider=wiki
     if(!r||a.name_hu!==r.name_hu||a.name_en!==r.name_en||JSON.stringify(a.accepted_names)!==JSON.stringify(r.accepted_names))
      b.report.errors.push(['changed-answer',a.stable_key])
    }
-   return {...summary(sid,b,input),verified:!b.report.errors.length}
+   const live=(await rpc('game_rotation_catalog',{})).find(t=>t.topic_key===b.draft.topicKey)
+   const rotation=[live?.game_category??null,live?.game_subcategory??null]
+   if(!live||b.draft.category&&(rotation[0]!==b.draft.category||rotation[1]!==b.draft.subcategory))b.report.errors.push(['rotation-mismatch'])
+   return {...summary(sid,b,input),rotation,verified:!b.report.errors.length}
   }
  }
  return summary(sid,b,input)
@@ -306,7 +365,7 @@ async function batchRequest({action,items},who,rpc,provider){
  if(preparing&&unique(items.map(x=>fold(x.draft.prompt))).length!==items.length)fail('Duplicate batch prompts.')
  const cache=new Map()
  const shared=(name,args)=>{
-  if(!['game_topic_catalog','qfs_types'].includes(name))return rpc(name,args)
+  if(!['game_topic_catalog','game_rotation_catalog','qfs_types'].includes(name))return rpc(name,args)
   if(!cache.has(name))cache.set(name,rpc(name,args))
   return cache.get(name)
  }
@@ -318,6 +377,7 @@ async function batchRequest({action,items},who,rpc,provider){
    const r=await sessionRequest('/import-session/'+action,next,who,shared,provider)
    const {stage,sessionId,found,reviewCode,receipt,verified,issues,errors,warnings}=r
    return {stage,...preparing&&{sessionId,new:r.new,rotation:r.rotation},found,reviewCode,verified,
+    ...action==='verify'&&{rotation:r.rotation},
     ...receipt?.batch&&action==='commit'&&{batch:receipt.batch},
     ...issues?.length&&{issues,errors,warnings}}
   }catch(e){

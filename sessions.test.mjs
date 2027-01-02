@@ -99,3 +99,41 @@ test('rotation updates require explicit valid pairs, unique topics and a separat
  await assert.rejects(call('review',{items:[{...items[0],category:'bad'}]}))
  assert.equal((await call('confirm',{items,reviewCode:'a'.repeat(64)})).approval,'a'.repeat(64))
 })
+
+test('batch resolves alternate titles, reuses legacy bilingual identities and holds ambiguity',async()=>{
+ const item={draft:{topicKey:'hu_api_example',type:'book',title:'Könyv',titleEn:'Books',prompt:'Könyv?'},expected:1,names:['Mérleg'],source:{q:'test',titles:['A-b']}}
+ let duplicates=false
+ const rpc=async(name,p)=>{
+  if(name==='game_topic_catalog')return []
+  if(name==='qfs_types')return ['book']
+  if(name==='qfs_search'){
+   const r={...row,stable_key:'legacy',type_key:'book',verification:'verified'}
+   return {rows:p.p.entity?[r,...duplicates?[{...r,stable_key:'other'}]:[]]:[]}
+  }
+  return {version:1,body:p.p}
+ }
+ const provider=async({titles})=>({rows:titles.includes('A-B')?[{id:'Q3',original:'A-B',title:'A–B',hu:'Mérleg',en:'Libra',url:'https://hu.wikipedia.org/wiki/A'}]:[]})
+ const run=async()=> (await sessionRequest('/import-session/batch',{action:'prepare',items:[item]},'agent',rpc,provider)).results[0]
+ const ok=await run()
+ assert.equal(ok.stage,'ready')
+ assert.equal(ok.new,0)
+ duplicates=true
+ assert.equal((await run()).stage,'blocked')
+})
+test('batch verification compares live labels and reads the catalog once',async()=>{
+ let reads=0
+ const items=['a','b'].map(c=>({sessionId:c.repeat(36)}))
+ const rpc=async(name,p)=>{
+  if(name==='game_rotation_catalog'){
+   reads++
+   return items.map(({sessionId},i)=>({topic_key:sessionId,game_category:'music',game_subcategory:i?'artists':'albums'}))
+  }
+  return {version:1,body:{active:true,stage:'published',expected:1,keys:[row.stable_key],pool:[row],answers:[row],
+   draft:{topicKey:p.sid,category:'music',subcategory:'albums'}}}
+ }
+ const {results}=await sessionRequest('/import-session/batch',{action:'verify',items},'agent',rpc)
+ assert.equal(reads,1)
+ assert.equal(results[0].verified,true)
+ assert.equal(results[1].verified,false)
+ assert.deepEqual(results[1].rotation,['music','artists'])
+})
