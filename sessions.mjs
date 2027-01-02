@@ -124,6 +124,12 @@ async function analyze(b,rpc){
    matches.push(...m.rows.map(r=>r.stable_key))
   }
  }
+ const pending=answers.filter(a=>a.verification==='human_review'&&saved.has(a.stable_key)).map(a=>a.stable_key)
+ if(pending.length){
+  const conflicts=await rpc('qfs_activation_conflicts',{p_keys:unique(pending)})
+  if(!Array.isArray(conflicts))fail('Unable to verify cross-topic activation.')
+  for(const [key,topics] of conflicts)issues.push(['cross-topic-activation',key,topics])
+ }
  const report=lint(answers,expected)
  report.errors.push(...issues)
  if(b.names?.length)report.errors.push(...compareManifest(b.names,answers))

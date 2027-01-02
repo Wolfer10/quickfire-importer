@@ -64,3 +64,28 @@ test('batch isolates failures, preserves order and shares catalog reads',async()
  assert.ok(results[0].reviewCode)
  assert.equal(results[0].rows,undefined)
 })
+
+test('pending answers linked to live topics block preparation before import',async()=>{
+ let linked=true,checks=0
+ const rpc=async(name,p)=>{
+  if(name==='game_topic_catalog')return []
+  if(name==='qfs_types')return ['general_item']
+  if(name==='qfs_search')return {rows:[{...row,type_key:'general_item',verification:'human_review'}],total:1}
+  if(name==='qfs_activation_conflicts'){
+   checks++
+   assert.deepEqual(p.p_keys,[row.stable_key])
+   return linked?[[row.stable_key,['old_topic']]]:[]
+  }
+  assert.equal(p.op,'create')
+  return {version:1,body:p.p}
+ }
+ const item={draft:{topicKey:'hu_api_example',type:'general_item',title:'Teszt',titleEn:'Test',prompt:'Teszt kérdés?',keys:[row.stable_key]},expected:1}
+ const blocked=await sessionRequest('/import-session/prepare',item,'agent',rpc)
+ assert.equal(blocked.stage,'blocked')
+ assert.equal(blocked.reviewCode,undefined)
+ assert.deepEqual(blocked.issues[0],['cross-topic-activation',row.stable_key,['old_topic']])
+ linked=false
+ const batch=await sessionRequest('/import-session/batch',{items:[item],action:'prepare'},'agent',rpc)
+ assert.equal(batch.results[0].stage,'ready')
+ assert.equal(checks,2)
+})
