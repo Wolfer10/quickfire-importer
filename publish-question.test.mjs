@@ -61,3 +61,14 @@ test('API topics bind one catalog type and exact saved keys to review',async()=>
   await assert.rejects(publishQuestion({...input,...invalid},false,rpc))
  await assert.rejects(publishQuestion(input,true,rpc))
 })
+
+test('existing animal questions route to guarded review and approval',async()=>{
+ const {approveAnswers}=await import('./publish-question.mjs')
+ const request={topicKey:'hu_api_desert_animals',keys:['WP-Q123','legacy:fox']}
+ const rpc=(name,args)=>{assert.equal(name,'qf_extend_animal_answers');return args}
+ assert.equal((await approveAnswers(request,false,rpc)).p_review,null)
+ const reviewCode='b'.repeat(64)
+ assert.equal((await approveAnswers({...request,reviewCode},true,rpc)).p_review,reviewCode)
+ await assert.rejects(approveAnswers(request,true,rpc))
+ await assert.rejects(approveAnswers({...request,keys:['WP-Q123','WP-Q123']},false,rpc))
+})
